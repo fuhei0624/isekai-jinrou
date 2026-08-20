@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mvn package *)",
+      "Bash(ls /opt)",
+      "Read(//usr/**)",
+      "PowerShell(mvn package 2>&1)",
+      "Bash(java -version)",
+      "Bash(where java *)"
+    ]
+  }
+}

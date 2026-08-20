@@ -1,0 +1,70 @@
+name: IsekaiJinro
+version: 1.0.0
+main: com.example.isekaijinro.IsekaiJinroPlugin
+api-version: '1.21'
+author: example
+description: 異世界冒険者×人狼 - 昼はクエスト探索、夜は会議と暗殺の人狼ゲーム
+
+commands:
+  gameconfig:
+    description: ゲーム設定GUIを開く
+    usage: /gameconfig
+    permission: minecraft.command.op
+  opmenu:
+    description: OP管理メニューを開く
+    usage: /opmenu
+    permission: minecraft.command.op
+  gamestop:
+    description: ゲームを強制終了する
+    usage: /gamestop
+    permission: minecraft.command.op
+  returnroom:
+    description: 自分の個室に帰還する
+    usage: /returnroom
+  eco:
+    description: エメラルドを追加する
+    usage: /eco <金額>
+    permission: minecraft.command.op
+  point:
+    description: 貢献度ポイントを追加する
+    usage: /point <ポイント>
+    permission: minecraft.command.op
+  book:
+    description: 暗殺の魔導書を入手する
+    usage: /book
+    permission: minecraft.command.op
+  artifact:
+    description: 特殊アイテムを入手する
+    usage: /artifact
+    permission: minecraft.command.op
+  dropitem:
+    description: 魔石を入手する
+    usage: /dropitem
+    permission: minecraft.command.op
+  nicename:
+    description: 表示名を変更する
+    usage: /nicename <新しい名前>
+  spawnshop:
+    description: ギルド装備屋を召喚する
+    usage: /spawnshop
+    permission: minecraft.command.op
+  spawnreception:
+    description: ギルド係員を召喚する
+    usage: /spawnreception
+    permission: minecraft.command.op
+  spawnappraiser:
+    description: ギルド鑑定士を召喚する
+    usage: /spawnappraiser
+    permission: minecraft.command.op
+  setstage:
+    description: クエストのステージ湧き点を設定する
+    usage: /setstage <player|target|clear> <クエストID>
+    permission: minecraft.command.op
+  debugquest:
+    description: クエストを強制受注する（デバッグ）
+    usage: /debugquest <クエストID>
+    permission: minecraft.command.op
+  qwand:
+    description: ステージ登録ワンドを入手する
+    usage: /qwand <クエストID>
+    permission: minecraft.command.op
