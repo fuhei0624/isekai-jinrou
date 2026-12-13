@@ -92,6 +92,7 @@ public class GameManager {
         }
 
         cleanupActiveSystems();
+        if (plugin.getWaitingParkourManager() != null) plugin.getWaitingParkourManager().resetAll();
         playerManager.resetAll();
 
         int eligible = Math.max(1, playerManager.countEligiblePlayers());
@@ -142,19 +143,25 @@ public class GameManager {
         currentState = GameState.WAITING;
         currentDay = 1;
         cleanupActiveSystems();
+        if (plugin.getWaitingParkourManager() != null) plugin.getWaitingParkourManager().resetAll();
         playerManager.resetAll();
 
-        Location lobby = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getLobbySpawn() : null;
+        Location waiting = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getWaitingLobbySpawn() : null;
         for (Player p : Bukkit.getOnlinePlayers()) {
+            for (var effect : p.getActivePotionEffects()) {
+                p.removePotionEffect(effect.getType());
+            }
             PlayerData pd = playerManager.getPlayerData(p.getUniqueId());
             if (pd != null && pd.isSpectatorPreferred()) {
                 p.setGameMode(GameMode.SPECTATOR);
                 p.getInventory().setItem(1, SpectatorCompassManager.createSpectatorCompass());
-            } else if (p.getGameMode() == GameMode.SPECTATOR) {
-                p.setGameMode(GameMode.SURVIVAL);
+            } else {
+                p.setGameMode(GameMode.ADVENTURE);
             }
+            p.setHealth(AttributeUtil.getMaxHealth(p));
+            p.setFoodLevel(20);
             if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(p);
-            if (lobby != null) p.teleport(lobby);
+            if (waiting != null) p.teleport(waiting);
         }
     }
 
@@ -325,6 +332,9 @@ public class GameManager {
         }
 
         for (Player p : Bukkit.getOnlinePlayers()) {
+            if (p.getGameMode() != GameMode.SPECTATOR) {
+                p.setGameMode(GameMode.ADVENTURE);
+            }
             p.showTitle(Title.title(Component.text(winnerTitle, color), Component.text("ゲームが終了しました", NamedTextColor.GRAY)));
             p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
             p.sendMessage(Component.text(roleReveal.toString(), NamedTextColor.GOLD));
@@ -336,18 +346,23 @@ public class GameManager {
             public void run() {
                 currentDay = 1;
                 playerManager.resetAll();
-                Location lobby = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getLobbySpawn() : null;
+                Location waiting = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getWaitingLobbySpawn() : null;
                 for (Player p : Bukkit.getOnlinePlayers()) {
-                    p.sendMessage(Component.text("新しいゲームの受付を開始します！手元の『主催者メニュー』または『参加者メニュー』をご利用ください。", NamedTextColor.AQUA));
+                    for (var effect : p.getActivePotionEffects()) {
+                        p.removePotionEffect(effect.getType());
+                    }
+                    p.sendMessage(Component.text("新しいゲームの受付を開始します！待機ロビーでアスレチックや準備をお楽しみください。", NamedTextColor.AQUA));
                     PlayerData pd = playerManager.getPlayerData(p.getUniqueId());
                     if (pd != null && pd.isSpectatorPreferred()) {
                         p.setGameMode(GameMode.SPECTATOR);
                         p.getInventory().setItem(1, SpectatorCompassManager.createSpectatorCompass());
-                    } else if (p.getGameMode() == GameMode.SPECTATOR) {
-                        p.setGameMode(GameMode.SURVIVAL);
+                    } else {
+                        p.setGameMode(GameMode.ADVENTURE);
                     }
+                    p.setHealth(AttributeUtil.getMaxHealth(p));
+                    p.setFoodLevel(20);
                     if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(p);
-                    if (lobby != null) p.teleport(lobby);
+                    if (waiting != null) p.teleport(waiting);
                 }
             }
         }.runTaskLater(plugin, 160L);

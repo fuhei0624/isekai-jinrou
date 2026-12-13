@@ -20,12 +20,17 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
  * 54枠の「ギルドクエスト掲示板GUI」。
- * クエスト受注・参加メンバー確認・冒険者ランク昇格・ギルド出撃台帳の閲覧を1画面に統合する。
+ * 21枠×複数ページ対応・各クエストの最大定員表示・重複受注防止・ランク昇格・出撃台帳を1画面に統合する。
  */
 public class QuestBoardGUI implements Listener {
     private final IsekaiJinroPlugin plugin;
@@ -34,6 +39,13 @@ public class QuestBoardGUI implements Listener {
 
     public static final String GUI_TITLE = "📜 ギルドクエスト掲示板";
     private final List<QuestRegistry.QuestData> currentBoardQuests = new ArrayList<>();
+    private final Map<UUID, Integer> playerPage = new HashMap<>();
+
+    private static final int[] BOARD_SLOTS = {
+            10, 11, 12, 13, 14, 15, 16,
+            19, 20, 21, 22, 23, 24, 25,
+            28, 29, 30, 31, 32, 33, 34
+    };
 
     public QuestBoardGUI(IsekaiJinroPlugin plugin, GameManager gameManager, QuestManager questManager) {
         this.plugin = plugin;
@@ -47,32 +59,70 @@ public class QuestBoardGUI implements Listener {
         List<QuestRegistry.QuestData> dayPool = new ArrayList<>(QuestRegistry.getDayQuestsForRank(dailyRank));
         Collections.shuffle(dayPool);
 
-        int daySlots = isNight ? 8 : 10;
-        for (int i = 0; i < Math.min(daySlots, dayPool.size()); i++) {
-            currentBoardQuests.add(dayPool.get(i));
+        // ギミック種類が偏らないよう、まずは異なるQuestTypeを優先して1つずつ選出
+        List<QuestRegistry.QuestData> pickedDay = new ArrayList<>();
+        Set<QuestType> seenTypes = new HashSet<>();
+        for (QuestRegistry.QuestData q : dayPool) {
+            if (pickedDay.size() >= 18) break;
+            if (seenTypes.add(q.type)) {
+                pickedDay.add(q);
+            }
         }
+        for (QuestRegistry.QuestData q : dayPool) {
+            if (pickedDay.size() >= 18) break;
+            if (!pickedDay.contains(q)) {
+                pickedDay.add(q);
+            }
+        }
+        pickedDay.sort(Comparator.comparingInt((QuestRegistry.QuestData q) -> rankOrder(q.rank)).thenComparingInt(q -> q.id));
+
         if (isNight) {
             currentBoardQuests.addAll(QuestRegistry.getNightQuests());
         }
+        currentBoardQuests.addAll(pickedDay);
+    }
+
+    private int rankOrder(String r) {
+        return switch (r) {
+            case "E" -> 1;
+            case "D" -> 2;
+            case "C" -> 3;
+            case "B" -> 4;
+            case "A" -> 5;
+            default -> 6;
+        };
     }
 
     public void open(Player player) {
+        open(player, 0);
+    }
+
+    public void open(Player player, int page) {
         if (currentBoardQuests.isEmpty()) {
             refreshBoardQuests(gameManager.getDailyRank(), gameManager.getCurrentState() == GameState.NIGHT);
         }
 
-        Inventory inv = Bukkit.createInventory(null, 54, Component.text(GUI_TITLE));
-        int[] slots = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25};
+        int perPage = BOARD_SLOTS.length;
+        int maxPage = Math.max(0, (currentBoardQuests.size() - 1) / perPage);
+        int safePage = Math.max(0, Math.min(page, maxPage));
+        playerPage.put(player.getUniqueId(), safePage);
 
-        for (int i = 0; i < Math.min(currentBoardQuests.size(), slots.length); i++) {
+        Inventory inv = Bukkit.createInventory(null, 54, Component.text(GUI_TITLE));
+        int start = safePage * perPage;
+        int end = Math.min(start + perPage, currentBoardQuests.size());
+
+        for (int i = start; i < end; i++) {
             QuestRegistry.QuestData q = currentBoardQuests.get(i);
-            inv.setItem(slots[i], createQuestIcon(q));
+            inv.setItem(BOARD_SLOTS[i - start], createQuestIcon(q));
         }
 
-        // 47: 冒険者ランク昇格ボタン
+        if (safePage > 0) {
+            inv.setItem(45, createNavButton(Material.ARROW, NamedTextColor.YELLOW, "◀ 前のページ",
+                    "ページ " + safePage + " へ戻る"));
+        }
+
         inv.setItem(47, createRankUpButton(player));
 
-        // 49: ギルド出撃台帳ボタン
         ItemStack ledgerBtn = new ItemStack(Material.WRITABLE_BOOK);
         ItemMeta lm = ledgerBtn.getItemMeta();
         if (lm != null) {
@@ -85,21 +135,37 @@ public class QuestBoardGUI implements Listener {
         }
         inv.setItem(49, ledgerBtn);
 
-        // 51: 遊び方ガイド
         ItemStack info = new ItemStack(Material.BOOK);
         ItemMeta im = info.getItemMeta();
         if (im != null) {
             im.displayName(Component.text("💡 遊び方ガイド", NamedTextColor.GREEN));
             im.lore(List.of(
-                    Component.text("クエストクリックで4秒後に出発！", NamedTextColor.WHITE),
-                    Component.text("同クエストが進行中なら途中乱入も可能", NamedTextColor.YELLOW),
-                    Component.text("現在フェーズ: " + (gameManager.getCurrentState() == GameState.NIGHT ? "🌙 夜(夜クエ解放)" : "☀ 昼"), NamedTextColor.GRAY)
+                    Component.text("クエストクリックで4秒後に出発！(同時受注は1つまで)", NamedTextColor.WHITE),
+                    Component.text("定員に空きがあれば途中乱入も可能", NamedTextColor.YELLOW),
+                    Component.text("現在フェーズ: " + (gameManager.getCurrentState() == GameState.NIGHT ? "🌙 夜(夜クエ解放)" : "☀ 昼")
+                            + "  |  表示: " + (safePage + 1) + "/" + (maxPage + 1) + "頁", NamedTextColor.GRAY)
             ));
             info.setItemMeta(im);
         }
         inv.setItem(51, info);
 
+        if (safePage < maxPage) {
+            inv.setItem(53, createNavButton(Material.ARROW, NamedTextColor.YELLOW, "次のページ ▶",
+                    "ページ " + (safePage + 2) + " を見る"));
+        }
+
         player.openInventory(inv);
+    }
+
+    private ItemStack createNavButton(Material mat, NamedTextColor color, String title, String hint) {
+        ItemStack item = new ItemStack(mat);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.displayName(Component.text(title, color));
+            meta.lore(List.of(Component.text(hint, NamedTextColor.GRAY)));
+            item.setItemMeta(meta);
+        }
+        return item;
     }
 
     private ItemStack createRankUpButton(Player player) {
@@ -145,14 +211,25 @@ public class QuestBoardGUI implements Listener {
             case MINING_RUSH -> Material.IRON_PICKAXE;
             case ESCORT -> Material.EMERALD;
             case SNIPER_TRIAL -> Material.BOW;
+            case PARKOUR_RELIC -> Material.FEATHER;
+            case CRYSTAL_SHATTER -> Material.AMETHYST_SHARD;
+            case WAVE_SURVIVAL -> Material.TRIDENT;
+            case SOUL_RITUAL -> Material.SOUL_LANTERN;
+            case SPEED_RINGS -> Material.SUGAR;
+            case BOSS_RUSH -> Material.DRAGON_HEAD;
             case NIGHT_ALTAR -> Material.BEACON;
             case NIGHT_BOUNTY -> Material.NETHER_STAR;
         };
 
         boolean occupied = !questManager.hasFreeArenaSlot(q.arenaType);
         ActiveQuest runningHere = questManager.getBoardActiveQuest(q.id);
+        int currentCount = runningHere != null ? runningHere.getParticipants().size() : 0;
+        boolean full = runningHere != null && runningHere.isFull();
+
         String statusLine;
-        if (runningHere != null && runningHere.isInProgress()) {
+        if (full) {
+            statusLine = "🔴 定員満員（" + currentCount + " / " + q.maxPlayers + "人）";
+        } else if (runningHere != null && runningHere.isInProgress()) {
             statusLine = "🟡 進行中（クリックで途中乱入OK！）";
         } else if (runningHere != null) {
             statusLine = "🟢 出発準備中（クリックで合流！）";
@@ -164,7 +241,7 @@ public class QuestBoardGUI implements Listener {
 
         List<Component> lore = new ArrayList<>();
         lore.add(Component.text("ランク: " + q.rank + "級  |  種別: " + q.type.getDisplayName(), NamedTextColor.YELLOW));
-        lore.add(Component.text("舞台: " + q.arenaType.getDisplayName(), NamedTextColor.AQUA));
+        lore.add(Component.text("舞台: " + q.arenaType.getDisplayName() + "  |  定員: " + currentCount + " / " + q.maxPlayers + "人", NamedTextColor.AQUA));
         int estPct = gameManager.estimateGaugePercent(q.gaugeReward, 1);
         lore.add(Component.text("報酬: " + q.rewardEmeralds + "E / " + q.rewardPoints + "pt / ゲージ約+" + estPct + "% (同行でUP)", NamedTextColor.GREEN));
         lore.add(Component.text(getGimmickHint(q.type), NamedTextColor.GRAY));
@@ -203,7 +280,13 @@ public class QuestBoardGUI implements Listener {
             case GATHER_DELIVERY -> "採取して中央エンダーチェストへ納品";
             case MINING_RUSH -> "岩盤塊を掘り進み光る鉱石結晶を発掘せよ！";
             case ESCORT -> "行商人に寄り添いゴールまで護衛せよ！";
-            case SNIPER_TRIAL -> "弓で高所の的ブロックを6回射抜け！";
+            case SNIPER_TRIAL -> "弓で高所の的ブロックを規定回数射抜け！";
+            case PARKOUR_RELIC -> "空中遺跡の足場を駆け上がり聖遺物を回収！";
+            case CRYSTAL_SHATTER -> "浮遊する呪いの魔晶石を全て破壊せよ！";
+            case WAVE_SURVIVAL -> "3段階の魔物ウェーブを全て迎え撃て！";
+            case SOUL_RITUAL -> "青く灯るソウルランタンを集め亡霊を鎮めよ";
+            case SPEED_RINGS -> "俊足状態で時間内に光るチェックポイントを走破！";
+            case BOSS_RUSH -> "連続出現する強敵ボスを次々討伐せよ！";
             case NIGHT_ALTAR -> "全プレイヤーに通知される祭壇を25秒チャージ";
             case NIGHT_BOUNTY -> "夜の強敵！撃破で伝説武器の大チャンス";
         };
@@ -222,6 +305,17 @@ public class QuestBoardGUI implements Listener {
         if (clicked == null || !clicked.hasItemMeta() || !clicked.getItemMeta().hasDisplayName()) return;
         String name = PlainTextComponentSerializer.plainText().serialize(clicked.getItemMeta().displayName());
 
+        if (name.contains("前のページ")) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 1f, 1.1f);
+            open(player, playerPage.getOrDefault(player.getUniqueId(), 0) - 1);
+            return;
+        }
+        if (name.contains("次のページ")) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 1f, 1.1f);
+            open(player, playerPage.getOrDefault(player.getUniqueId(), 0) + 1);
+            return;
+        }
+
         if (name.contains("ギルド出撃台帳")) {
             if (plugin.getInvestigationLedger() != null) {
                 player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 1f, 1.2f);
@@ -239,8 +333,8 @@ public class QuestBoardGUI implements Listener {
             player.sendMessage(Component.text("⚔ 魔王レイド決戦中はクエストを受注できません！", NamedTextColor.RED));
             return;
         }
-        if (gameManager.getCurrentState() == GameState.WAITING && !player.isOp()) {
-            player.sendMessage(Component.text("⏳ ゲーム開始までお待ちください。", NamedTextColor.YELLOW));
+        if (gameManager.getCurrentState() == GameState.WAITING) {
+            player.sendMessage(Component.text("⏳ 試合開始前はクエストを受注できません！（OPテストは主催者メニューから行えます）", NamedTextColor.YELLOW));
             return;
         }
 
@@ -276,7 +370,7 @@ public class QuestBoardGUI implements Listener {
             }
             player.sendMessage(Component.text("🎉 冒険者ランクが【" + data.getRank() + "級】に昇格しました！", NamedTextColor.GOLD));
             player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
-            open(player);
+            open(player, playerPage.getOrDefault(player.getUniqueId(), 0));
         } else {
             player.sendMessage(Component.text("貢献度ポイントが足りません！（現在: " + data.getContributionPoints() + " / 必要: " + data.getTargetPoints() + " pt）", NamedTextColor.RED));
             player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);

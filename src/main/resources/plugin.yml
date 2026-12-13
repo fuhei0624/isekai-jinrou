@@ -1,5 +1,5 @@
 name: IsekaiJinro
-version: 2.4.0
+version: 2.5.0
 main: com.example.isekaijinro.IsekaiJinroPlugin
 api-version: '26.4'
 author: fuhei0624

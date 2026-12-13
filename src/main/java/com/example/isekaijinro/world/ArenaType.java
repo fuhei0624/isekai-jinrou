@@ -4,6 +4,7 @@ package com.example.isekaijinro.world;
  * 自動建築・手動登録で使用する共通アリーナ種別。
  */
 public enum ArenaType {
+    WAITING_LOBBY("天空の待機ロビー"),
     GUILD_LOBBY("ギルド広場"),
     MEADOW_RUINS("草原の遺跡"),
     DARK_DUNGEON("暗闇の迷宮"),

@@ -1,5 +1,7 @@
 package com.example.isekaijinro.economy;
 
+import com.example.isekaijinro.core.GameManager;
+import com.example.isekaijinro.core.GameState;
 import com.example.isekaijinro.item.ArtifactManager;
 import com.example.isekaijinro.player.PlayerData;
 import com.example.isekaijinro.player.PlayerManager;
@@ -36,11 +38,13 @@ import java.util.List;
 
 public class ShopManager implements Listener {
     private final PlayerManager playerManager;
+    private final GameManager gameManager;
     public static final Component SHOP_TITLE = Component.text("ギルド装備屋");
     public static final Component SHOP_SUB_TITLE = Component.text("ギルド装備屋 - 消耗品・偵察");
 
-    public ShopManager(PlayerManager playerManager) {
+    public ShopManager(PlayerManager playerManager, GameManager gameManager) {
         this.playerManager = playerManager;
+        this.gameManager = gameManager;
     }
 
     public static ItemStack createMagicStone(int amount) {
@@ -90,6 +94,11 @@ public class ShopManager implements Listener {
         if (event.getRightClicked() instanceof Villager villager && villager.customName() != null) {
             if (PlainTextComponentSerializer.plainText().serialize(villager.customName()).equals("ギルド装備屋")) {
                 Player player = event.getPlayer();
+                if (gameManager != null && gameManager.getCurrentState() == GameState.WAITING && !player.isOp()) {
+                    event.setCancelled(true);
+                    player.sendMessage(Component.text("⏳ 試合開始までお待ちください。", NamedTextColor.YELLOW));
+                    return;
+                }
                 PlayerData pd = playerManager.getPlayerData(player.getUniqueId());
                 if (player.isSneaking() && pd != null && pd.getRole() == Role.DEMON) {
                     return; // DarkMarketManager が担当

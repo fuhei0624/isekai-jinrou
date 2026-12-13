@@ -71,6 +71,13 @@ public class RoomManager implements Listener {
     }
 
     public void teleportToLobby(Player player, boolean bypassCooldown) {
+        if (gameManager.getCurrentState() == GameState.WAITING) {
+            Location waitDest = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getWaitingLobbySpawn() : null;
+            if (waitDest == null) waitDest = player.getWorld().getSpawnLocation();
+            player.teleport(waitDest);
+            player.sendMessage(Component.text("天空の待機ロビーへ帰還しました。", NamedTextColor.AQUA));
+            return;
+        }
         if (!bypassCooldown && gameManager.getCurrentState() == GameState.RAID) {
             player.sendMessage(Component.text("⚔ 魔王レイド決戦中は帰還できません！", NamedTextColor.RED));
             return;

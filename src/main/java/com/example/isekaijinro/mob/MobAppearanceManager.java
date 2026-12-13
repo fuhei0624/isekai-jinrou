@@ -116,7 +116,7 @@ public class MobAppearanceManager implements Listener {
             }
         }
 
-        if (qData.type == QuestType.BOSS || qData.type == QuestType.NIGHT_BOUNTY) {
+        if (qData.type == QuestType.BOSS || qData.type == QuestType.NIGHT_BOUNTY || qData.type == QuestType.BOSS_RUSH) {
             title = "👑 " + qData.title;
             attachBossSkills(mob, qData);
         }

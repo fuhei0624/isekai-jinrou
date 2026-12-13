@@ -24,13 +24,14 @@ public class ActiveQuest {
     private final Material targetMaterial;
     private final ArenaType arenaType;
     private final boolean nightOnly;
+    private final int maxPlayers;
     private boolean inProgress;
     private final List<UUID> participants = new ArrayList<>();
 
     public ActiveQuest(int questId, Location signLocation, String questName, QuestType questType,
                        String rank, int requiredAmount, int rewardEmeralds, int rewardPoints,
                        int gaugeReward, EntityType targetEntity, Material targetMaterial,
-                       ArenaType arenaType, boolean nightOnly) {
+                       ArenaType arenaType, boolean nightOnly, int maxPlayers) {
         this.questId = questId;
         this.signLocation = signLocation;
         this.questName = questName;
@@ -45,6 +46,7 @@ public class ActiveQuest {
         this.targetMaterial = targetMaterial;
         this.arenaType = arenaType;
         this.nightOnly = nightOnly;
+        this.maxPlayers = Math.max(1, maxPlayers);
         this.inProgress = false;
     }
 
@@ -60,6 +62,8 @@ public class ActiveQuest {
     public Material getTargetMaterial() { return targetMaterial; }
     public ArenaType getArenaType() { return arenaType; }
     public boolean isNightOnly() { return nightOnly; }
+    public int getMaxPlayers() { return maxPlayers; }
+    public boolean isFull() { return participants.size() >= maxPlayers; }
 
     public boolean isInProgress() { return inProgress; }
     public void setInProgress(boolean inProgress) { this.inProgress = inProgress; }

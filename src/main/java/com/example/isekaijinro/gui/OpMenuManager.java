@@ -48,6 +48,8 @@ public class OpMenuManager implements Listener {
     public static final String TITLE_STAGE_1 = "OP管理 - ステージ/強制受注";
     public static final String TITLE_STAGE_TARGET = "OP管理 - 対象選択";
 
+    private final java.util.Map<java.util.UUID, Integer> stagePage = new java.util.HashMap<>();
+
     public OpMenuManager(IsekaiJinroPlugin plugin, GameManager gameManager, PlayerManager playerManager) {
         this.plugin = plugin;
         this.gameManager = gameManager;
@@ -89,9 +91,10 @@ public class OpMenuManager implements Listener {
         Inventory inv = Bukkit.createInventory(null, 45, Component.text(TITLE_MAIN));
         inv.setItem(10, createItem(Material.COMMAND_BLOCK, "ゲーム設定・開始", "役職人数バランス・時間・ゲーム開始"));
         inv.setItem(11, createItem(Material.BARRIER, "ゲーム強制終了", "進行中の試合を終了しロビーへ戻す"));
-        inv.setItem(12, createItem(Material.BEACON, "ワールド一発自動構築", "広場・8面アリーナ・魔王の玉座・NPCを自動建築"));
-        inv.setItem(13, createItem(Material.ENDER_PEARL, "ギルド広場にワープ", "安全地帯ロビーへ即時移動"));
+        inv.setItem(12, createItem(Material.BEACON, "ワールド一発自動構築", "待機ロビー・広場・8面アリーナ・魔王の玉座を自動建築"));
+        inv.setItem(13, createItem(Material.ENDER_PEARL, "ギルド広場にワープ", "ギルド広場（試合舞台）へ即時移動"));
         inv.setItem(14, createItem(Material.NAME_TAG, "表示名（ニックネーム）変更", "チャット入力で表示名を変更"));
+        inv.setItem(15, createItem(Material.FEATHER, "待機ロビーにワープ", "天空の待機ロビー（アスレチック会場）へ移動"));
 
         inv.setItem(19, createItem(Material.EMERALD, "エメラルドを追加", "クリックで金額選択へ"));
         inv.setItem(20, createItem(Material.EXPERIENCE_BOTTLE, "貢献度を追加", "クリックでポイント選択へ"));
@@ -106,7 +109,7 @@ public class OpMenuManager implements Listener {
 
         inv.setItem(31, createItem(Material.IRON_AXE, "突発盗賊襲撃イベント発動", "盗賊団襲撃を強制発生"));
         inv.setItem(32, createItem(Material.WITHER_SKELETON_SKULL, "魔王レイド即時発動", "最終決戦の動作確認用"));
-        inv.setItem(33, createItem(Material.GRASS_BLOCK, "クエスト一覧 ＆ 強制受注", "全29クエストのステージ設定やデバッグ受注"));
+        inv.setItem(33, createItem(Material.GRASS_BLOCK, "クエスト一覧 ＆ 強制受注", "全50クエストのステージ設定やデバッグ受注"));
         inv.setItem(34, createItem(Material.ENDER_EYE, "魔族の闇市テスト", "魔族専用闇市GUIを開く"));
         inv.setItem(35, createItem(Material.OAK_SIGN, "クエスト掲示板GUI", "テスト用に掲示板GUIを開く"));
         player.openInventory(inv);
@@ -131,13 +134,26 @@ public class OpMenuManager implements Listener {
     }
 
     public void openStageMenu1(Player player) {
-        Inventory inv = Bukkit.createInventory(null, 54, Component.text(TITLE_STAGE_1));
+        openStageMenu(player, 0);
+    }
+
+    public void openStageMenu(Player player, int page) {
         List<QuestRegistry.QuestData> all = QuestRegistry.getAllQuests();
-        for (int i = 0; i < Math.min(45, all.size()); i++) {
+        int maxPage = Math.max(0, (all.size() - 1) / 45);
+        int safePage = Math.max(0, Math.min(page, maxPage));
+        stagePage.put(player.getUniqueId(), safePage);
+
+        Inventory inv = Bukkit.createInventory(null, 54, Component.text(TITLE_STAGE_1));
+        int start = safePage * 45;
+        int end = Math.min(start + 45, all.size());
+        for (int i = start; i < end; i++) {
             QuestRegistry.QuestData q = all.get(i);
-            inv.setItem(i, createItem(Material.MAP, "ID:" + q.id + " " + q.title, "[" + q.rank + "級 / " + q.type.getDisplayName() + "]"));
+            inv.setItem(i - start, createItem(Material.MAP, "ID:" + q.id + " " + q.title, "[" + q.rank + "級 / " + q.type.getDisplayName() + "] 定員" + q.maxPlayers + "人"));
         }
         inv.setItem(45, createItem(Material.BARRIER, "戻る", ""));
+        if (safePage > 0) inv.setItem(48, createItem(Material.ARROW, "◀ 前のページ", ""));
+        inv.setItem(49, createItem(Material.PAPER, "ページ " + (safePage + 1) + " / " + (maxPage + 1), "全" + all.size() + "クエスト"));
+        if (safePage < maxPage) inv.setItem(50, createItem(Material.ARROW, "次のページ ▶", ""));
         player.openInventory(inv);
     }
 
@@ -223,7 +239,18 @@ public class OpMenuManager implements Listener {
                 plugin.runSetupWorld(player);
             } else if (itemName.contains("ギルド広場にワープ")) {
                 player.closeInventory();
-                plugin.getRoomManager().teleportToLobby(player, true);
+                org.bukkit.Location guildLoc = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getLobbySpawn() : null;
+                if (guildLoc != null) {
+                    player.teleport(guildLoc);
+                    player.sendMessage(Component.text("🏰 ギルド広場へワープしました。", NamedTextColor.AQUA));
+                }
+            } else if (itemName.contains("待機ロビーにワープ")) {
+                player.closeInventory();
+                org.bukkit.Location waitLoc = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getWaitingLobbySpawn() : null;
+                if (waitLoc != null) {
+                    player.teleport(waitLoc);
+                    player.sendMessage(Component.text("⛅ 天空の待機ロビーへワープしました。", NamedTextColor.AQUA));
+                }
             } else if (itemName.contains("表示名")) {
                 plugin.getLobbyMenuManager().promptNicknameChange(player);
             } else if (itemName.contains("エメラルドを追加")) {
@@ -283,6 +310,8 @@ public class OpMenuManager implements Listener {
             player.sendMessage(Component.text("貢献度 " + amount + "pt を追加しました！(現在: " + data.getContributionPoints() + "pt)", NamedTextColor.AQUA));
         } else if (viewTitle.equals(TITLE_STAGE_1)) {
             if (itemName.contains("戻る")) openMainMenu(player);
+            else if (itemName.contains("前のページ")) openStageMenu(player, stagePage.getOrDefault(player.getUniqueId(), 0) - 1);
+            else if (itemName.contains("次のページ")) openStageMenu(player, stagePage.getOrDefault(player.getUniqueId(), 0) + 1);
             else if (itemName.startsWith("ID:")) {
                 int id = Integer.parseInt(itemName.split(" ")[0].replace("ID:", ""));
                 openStageTargetMenu(player, id);

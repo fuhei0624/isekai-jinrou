@@ -133,21 +133,30 @@ public class QuestManager implements Listener {
             player.sendMessage(Component.text("⚔ 魔王レイド決戦中はクエストを受注できません！", NamedTextColor.RED));
             return;
         }
-        if (state == GameState.WAITING && !player.isOp()) {
-            player.sendMessage(Component.text("⏳ ゲーム開始までお待ちください。", NamedTextColor.YELLOW));
+        if (state == GameState.WAITING) {
+            player.sendMessage(Component.text("⏳ 試合開始前はクエストを受注できません！（OPテストは主催者メニューから行えます）", NamedTextColor.YELLOW));
             return;
         }
         if (qData.nightOnly && state != GameState.NIGHT) {
             player.sendMessage(Component.text("🌙 このクエストは夜フェーズ限定です！", NamedTextColor.DARK_PURPLE));
             return;
         }
-        if (getQuestOfPlayer(player) != null) {
-            player.sendMessage(Component.text("すでにクエストを進行中です！", NamedTextColor.RED));
+        ActiveQuest alreadyJoined = getAnyQuestOfPlayer(player);
+        if (alreadyJoined != null) {
+            if (alreadyJoined.getQuestId() == qData.id && !alreadyJoined.isInProgress()) {
+                player.sendMessage(Component.text("⏳ すでに「" + alreadyJoined.getQuestName() + "」の出発待機中です！", NamedTextColor.YELLOW));
+            } else {
+                player.sendMessage(Component.text("⚠ すでに「" + alreadyJoined.getQuestName() + "」を受注・進行中です！同時に複数クエストは受けられません。", NamedTextColor.RED));
+            }
             return;
         }
 
         Location vLoc = getBoardVirtualSignLoc(qData.id);
         ActiveQuest existing = activeQuests.get(vLoc);
+        if (existing != null && existing.isFull()) {
+            player.sendMessage(Component.text("⚠ 「" + qData.title + "」は定員満員です！（上限: " + existing.getMaxPlayers() + "人）", NamedTextColor.RED));
+            return;
+        }
         if ((existing == null || !existing.isInProgress()) && !pendingCountdowns.containsKey(vLoc) && !hasFreeArenaSlot(qData.arenaType)) {
             player.sendMessage(Component.text("⚠ このアリーナ（「" + qData.arenaType.getDisplayName() + "」）は全ウィング満員です！", NamedTextColor.RED));
             return;
@@ -156,7 +165,7 @@ public class QuestManager implements Listener {
         ActiveQuest aq = activeQuests.computeIfAbsent(vLoc, k ->
                 new ActiveQuest(qData.id, vLoc, qData.title, qData.type, qData.rank,
                         qData.requiredAmount, qData.rewardEmeralds, qData.rewardPoints, qData.gaugeReward,
-                        qData.targetEntity, qData.targetMaterial, qData.arenaType, qData.nightOnly));
+                        qData.targetEntity, qData.targetMaterial, qData.arenaType, qData.nightOnly, qData.maxPlayers));
         aq.addPlayer(player.getUniqueId());
         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
 
@@ -373,7 +382,9 @@ public class QuestManager implements Listener {
         broadcastProgress(quest);
 
         if (killer != null) {
-            if (quest.getQuestType() == QuestType.BOSS || quest.getQuestType() == QuestType.NIGHT_BOUNTY) {
+            if (quest.getQuestType() == QuestType.BOSS
+                    || quest.getQuestType() == QuestType.NIGHT_BOUNTY
+                    || (quest.getQuestType() == QuestType.BOSS_RUSH && quest.isCompleted())) {
                 String tier = quest.getRank().equals("A") ? "GOLD" : "SILVER";
                 killer.getInventory().addItem(GuildAppraiserManager.createUnidentifiedLoot(tier));
                 killer.sendMessage(Component.text("💎 ボスが『未鑑定の秘宝』をドロップした！鑑定士に見せよう！", NamedTextColor.AQUA));
@@ -402,6 +413,9 @@ public class QuestManager implements Listener {
         if (quest.getQuestType() == QuestType.NIGHT_BOUNTY) {
             drop = GimmickQuestEngine.createLegendaryNightDrop();
             chance = 75;
+        } else if (quest.getQuestType() == QuestType.BOSS_RUSH) {
+            drop = GimmickQuestEngine.createLegendaryNightDrop();
+            chance = quest.getRank().equals("A") ? 65 : 40;
         } else if (name.contains("ラヴェジャー")) {
             drop = r.nextBoolean() ? LegendaryWeaponManager.createHeavyMace() : LegendaryWeaponManager.createExplosiveCrossbow();
         } else if (name.contains("ブレイズ")) {
@@ -462,6 +476,7 @@ public class QuestManager implements Listener {
         String rank = quest.getRank();
         boolean isGimmick = quest.getQuestType() != QuestType.SUBJUGATION
                 && quest.getQuestType() != QuestType.BOSS
+                && quest.getQuestType() != QuestType.BOSS_RUSH
                 && quest.getQuestType() != QuestType.NIGHT_BOUNTY;
 
         for (UUID id : survivors) {
@@ -687,6 +702,13 @@ public class QuestManager implements Listener {
         return null;
     }
 
+    public ActiveQuest getAnyQuestOfPlayer(Player player) {
+        for (ActiveQuest aq : activeQuests.values()) {
+            if (aq.getParticipants().contains(player.getUniqueId())) return aq;
+        }
+        return null;
+    }
+
     public void removeActiveQuest(Player player) {
         cleanTempQuestItems(player);
         List<ActiveQuest> emptyToAbort = new ArrayList<>();
@@ -696,7 +718,7 @@ public class QuestManager implements Listener {
                     plugin.getInvestigationLedger().recordQuestEarlyReturn(aq.getQuestName(), player.getUniqueId());
                 }
                 aq.removePlayer(player.getUniqueId());
-                if (aq.isInProgress() && aq.getParticipants().isEmpty()) {
+                if (aq.getParticipants().isEmpty()) {
                     emptyToAbort.add(aq);
                 }
             }
@@ -735,10 +757,11 @@ public class QuestManager implements Listener {
             player.sendMessage(Component.text("クエストID " + questId + " は存在しません。", NamedTextColor.RED));
             return;
         }
+        removeActiveQuest(player);
         Location dummySignLoc = player.getLocation().clone().add(0, 200, 0);
         ActiveQuest aq = new ActiveQuest(qData.id, dummySignLoc, qData.title, qData.type, qData.rank,
                 qData.requiredAmount, qData.rewardEmeralds, qData.rewardPoints, qData.gaugeReward,
-                qData.targetEntity, qData.targetMaterial, qData.arenaType, qData.nightOnly);
+                qData.targetEntity, qData.targetMaterial, qData.arenaType, qData.nightOnly, qData.maxPlayers);
         aq.addPlayer(player.getUniqueId());
         activeQuests.put(dummySignLoc, aq);
         player.sendMessage(Component.text("【デバッグ】「" + qData.title + "」を強制開始します。", NamedTextColor.LIGHT_PURPLE));

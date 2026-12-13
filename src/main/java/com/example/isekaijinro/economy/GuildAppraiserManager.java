@@ -1,5 +1,7 @@
 package com.example.isekaijinro.economy;
 
+import com.example.isekaijinro.core.GameManager;
+import com.example.isekaijinro.core.GameState;
 import com.example.isekaijinro.item.ArtifactManager;
 import com.example.isekaijinro.item.LegendaryWeaponManager;
 import com.example.isekaijinro.player.PlayerData;
@@ -34,9 +36,11 @@ import java.util.Random;
  */
 public class GuildAppraiserManager implements Listener {
     private final PlayerManager playerManager;
+    private final GameManager gameManager;
 
-    public GuildAppraiserManager(PlayerManager playerManager) {
+    public GuildAppraiserManager(PlayerManager playerManager, GameManager gameManager) {
         this.playerManager = playerManager;
+        this.gameManager = gameManager;
     }
 
     public static ItemStack createUnidentifiedLoot(String tier) {
@@ -87,6 +91,10 @@ public class GuildAppraiserManager implements Listener {
 
         event.setCancelled(true);
         Player player = event.getPlayer();
+        if (gameManager != null && gameManager.getCurrentState() == GameState.WAITING && !player.isOp()) {
+            player.sendMessage(Component.text("⏳ 試合開始までお待ちください。", NamedTextColor.YELLOW));
+            return;
+        }
         PlayerData data = playerManager.getPlayerData(player.getUniqueId());
         if (data == null) {
             playerManager.addPlayer(player);

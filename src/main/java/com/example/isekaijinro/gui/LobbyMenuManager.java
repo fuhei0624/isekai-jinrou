@@ -100,7 +100,7 @@ public class LobbyMenuManager implements Listener {
 
         Inventory inv = Bukkit.createInventory(null, 27, Component.text(GUI_LOBBY_TITLE));
 
-        inv.setItem(11, makeItem(Material.NAME_TAG, NamedTextColor.YELLOW,
+        inv.setItem(10, makeItem(Material.NAME_TAG, NamedTextColor.YELLOW,
                 "🏷 表示名（ニックネーム）を変更",
                 List.of(
                         Component.text("現在の表示名: " + currentName, NamedTextColor.AQUA),
@@ -108,7 +108,7 @@ public class LobbyMenuManager implements Listener {
                         Component.text("右クリック: 元のID (" + player.getName() + ") に戻す", NamedTextColor.GRAY)
                 )));
 
-        inv.setItem(13, makeItem(
+        inv.setItem(12, makeItem(
                 specPref ? Material.SPYGLASS : Material.DIAMOND_SWORD,
                 specPref ? NamedTextColor.GRAY : NamedTextColor.GREEN,
                 "👁 参加 / 観戦モード切替",
@@ -118,7 +118,14 @@ public class LobbyMenuManager implements Listener {
                         Component.text("クリックで 参加 ⇔ 観戦 を切り替え", NamedTextColor.AQUA)
                 )));
 
-        inv.setItem(15, makeItem(Material.KNOWLEDGE_BOOK, NamedTextColor.LIGHT_PURPLE,
+        inv.setItem(14, makeItem(Material.FEATHER, NamedTextColor.AQUA,
+                "🏃 天空アスレチック / 待機ロビー",
+                List.of(
+                        Component.text("左クリック: アスレチックのスタートへワープ", NamedTextColor.GREEN),
+                        Component.text("右クリック: 待機ロビー中央へ戻る", NamedTextColor.YELLOW)
+                )));
+
+        inv.setItem(16, makeItem(Material.KNOWLEDGE_BOOK, NamedTextColor.LIGHT_PURPLE,
                 "📖 遊び方・役職ガイド",
                 List.of(
                         Component.text("全4陣営の勝利条件・ギルド施設・", NamedTextColor.GRAY),
@@ -206,11 +213,14 @@ public class LobbyMenuManager implements Listener {
             player.getInventory().setItem(1, SpectatorCompassManager.createSpectatorCompass());
             player.sendMessage(Component.text("👁 観戦専モードに切り替えました。（次の試合は観戦になります）", NamedTextColor.AQUA));
         } else {
-            player.setGameMode(GameMode.SURVIVAL);
+            player.setGameMode(GameMode.ADVENTURE);
             for (int i = 0; i < player.getInventory().getSize(); i++) {
                 if (ItemKeyUtil.hasId(player.getInventory().getItem(i), ItemKeyUtil.SPECTATOR_COMPASS)) {
                     player.getInventory().setItem(i, null);
                 }
+            }
+            if (plugin.getArenaBuilder() != null && plugin.getArenaBuilder().getWaitingLobbySpawn() != null) {
+                player.teleport(plugin.getArenaBuilder().getWaitingLobbySpawn());
             }
             player.sendMessage(Component.text("⚔ 参加モードに切り替えました！（次の試合から参加します）", NamedTextColor.GREEN));
         }
@@ -317,6 +327,21 @@ public class LobbyMenuManager implements Listener {
         } else if (name.contains("参加 / 観戦")) {
             toggleSpectatorMode(player);
             openLobbyMenu(player);
+        } else if (name.contains("天空アスレチック")) {
+            player.closeInventory();
+            if (gameManager.getCurrentState() != GameState.WAITING) {
+                player.sendMessage(Component.text("⏳ 試合中は使用できません。", NamedTextColor.GRAY));
+                return;
+            }
+            if (event.isRightClick()) {
+                var waitLoc = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getWaitingLobbySpawn() : null;
+                if (waitLoc != null) {
+                    player.teleport(waitLoc);
+                    player.sendMessage(Component.text("⛅ 天空の待機ロビー中央へ移動しました。", NamedTextColor.AQUA));
+                }
+            } else if (plugin.getWaitingParkourManager() != null) {
+                plugin.getWaitingParkourManager().teleportToParkourStart(player);
+            }
         } else if (name.contains("遊び方")) {
             openGuideGUI(player);
         }

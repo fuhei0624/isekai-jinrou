@@ -55,19 +55,23 @@ public class PlayerSessionListener implements Listener {
 
         GameState state = gameManager.getCurrentState();
         Location lobby = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getLobbySpawn() : null;
+        Location waitingLoc = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getWaitingLobbySpawn() : null;
 
         if (state == GameState.WAITING) {
             if (pd != null && pd.isSpectatorPreferred()) {
                 applySpectatorWithRetry(player, false);
                 if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(player);
                 ensureHasItem(player, ItemKeyUtil.SPECTATOR_COMPASS, SpectatorCompassManager.createSpectatorCompass(), 1);
-                if (lobby != null) player.teleport(lobby);
+                if (waitingLoc != null) player.teleport(waitingLoc);
                 player.sendMessage(Component.text("👁 観戦予約モード中です。手元の『参加者メニュー』から参加モードへ変更できます。", NamedTextColor.GRAY));
             } else {
-                player.setGameMode(GameMode.SURVIVAL);
+                player.setGameMode(GameMode.ADVENTURE);
+                player.setHealth(com.example.isekaijinro.util.AttributeUtil.getMaxHealth(player));
+                player.setFoodLevel(20);
                 if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(player);
-                if (lobby != null) player.teleport(lobby);
-                player.sendMessage(Component.text("⚔ 異世界冒険者×人狼 サーバーへようこそ！手元の『参加者メニュー』で名前変更やルール確認ができます。", NamedTextColor.AQUA));
+                if (waitingLoc != null) player.teleport(waitingLoc);
+                applyWaitingAdventureWithRetry(player);
+                player.sendMessage(Component.text("⚔ 異世界冒険者×人狼 サーバーへようこそ！手元の『参加者メニュー』で名前変更やルール確認、アスレチックが楽しめます！", NamedTextColor.AQUA));
             }
             return;
         }
@@ -130,6 +134,22 @@ public class PlayerSessionListener implements Listener {
                     if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(online);
                     ensureHasItem(online, ItemKeyUtil.SPECTATOR_COMPASS, SpectatorCompassManager.createSpectatorCompass(), 1);
                 }
+            }
+        }.runTaskLater(plugin, 2L);
+    }
+
+    private void applyWaitingAdventureWithRetry(Player player) {
+        UUID uuid = player.getUniqueId();
+        new BukkitRunnable() {
+            @Override
+            public void run() {
+                Player online = Bukkit.getPlayer(uuid);
+                if (online == null || !online.isOnline()) return;
+                if (gameManager.getCurrentState() != GameState.WAITING) return;
+                PlayerData data = playerManager.getPlayerData(uuid);
+                if (data != null && data.isSpectatorPreferred()) return;
+                online.setGameMode(GameMode.ADVENTURE);
+                if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(online);
             }
         }.runTaskLater(plugin, 2L);
     }

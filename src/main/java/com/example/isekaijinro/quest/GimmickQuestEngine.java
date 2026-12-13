@@ -82,6 +82,19 @@ public class GimmickQuestEngine implements Listener {
         double escortHp = 40.0;
         Location sniperTargetLoc;
 
+        // 追加6ギミック用状態
+        final Set<Location> relicLocs = new HashSet<>();
+        final Set<Location> crystalBlockLocs = new HashSet<>();
+        final Set<Location> soulNodeLocs = new HashSet<>();
+        Location speedRingLoc;
+        int speedTimeLeft = 60;
+        int currentWave = 1;
+        int totalWaveSpawned = 0;
+        final List<UUID> waveMobIds = new ArrayList<>();
+        UUID rushBossId;
+        double rushBossMaxHp = 100.0;
+        int rushSpawned = 0;
+
         Session(ActiveQuest quest, QuestRegistry.QuestData qData, Location signLoc, Location center, Location playerSpawn) {
             this.quest = quest;
             this.qData = qData;
@@ -120,6 +133,12 @@ public class GimmickQuestEngine implements Listener {
             case MINING_RUSH -> setupMiningRush(s);
             case ESCORT -> setupEscort(s);
             case SNIPER_TRIAL -> setupSniperTrial(s);
+            case PARKOUR_RELIC -> setupParkourRelic(s);
+            case CRYSTAL_SHATTER -> setupCrystalShatter(s);
+            case WAVE_SURVIVAL -> setupWaveSurvival(s);
+            case SOUL_RITUAL -> setupSoulRitual(s);
+            case SPEED_RINGS -> setupSpeedRings(s);
+            case BOSS_RUSH -> setupBossRush(s, targetSpawns);
             case NIGHT_ALTAR -> setupNightAltar(s);
             case NIGHT_BOUNTY -> setupNightBounty(s, targetSpawns);
             default -> {}
@@ -882,6 +901,344 @@ public class GimmickQuestEngine implements Listener {
     }
 
     // ════════════════════════════════════════════════════════════
+    //  14. 空中遺跡アスレチック聖遺物回収 (PARKOUR_RELIC)
+    // ════════════════════════════════════════════════════════════
+    private void setupParkourRelic(Session s) {
+        int[][] path = {
+                {-7, 0, 7}, {-4, 1, 7}, {-1, 2, 6}, {2, 2, 5},
+                {5, 3, 3}, {7, 3, 0}, {6, 4, -3}, {4, 4, -6},
+                {1, 5, -7}, {-2, 5, -6}, {-5, 5, -4}, {-7, 5, -1}
+        };
+        for (int i = 0; i < path.length; i++) {
+            int dx = path[i][0], dy = path[i][1], dz = path[i][2];
+            Material padMat = (i % 2 == 0) ? Material.STONE_BRICKS : Material.MOSSY_STONE_BRICKS;
+            for (int px = 0; px <= 1; px++) {
+                for (int pz = 0; pz <= 1; pz++) {
+                    setTempBlock(s, s.center.clone().add(dx + px, dy, dz + pz), padMat);
+                }
+            }
+        }
+        int[] relicStepIndices = {3, 7, 11, 5};
+        int count = Math.min(s.qData.requiredAmount, relicStepIndices.length);
+        for (int i = 0; i < count; i++) {
+            int[] st = path[relicStepIndices[i]];
+            Location rLoc = s.center.clone().add(st[0], st[1] + 1, st[2]).getBlock().getLocation();
+            setTempBlock(s, rLoc, Material.AMETHYST_BLOCK);
+            s.relicLocs.add(rLoc);
+        }
+        s.bossBar = Bukkit.createBossBar("🏃 空中遺跡アスレ: 0 / " + count + " 回収", BarColor.BLUE, BarStyle.SOLID);
+        notifyParticipants(s, "🏃 空中足場を駆け上がり、輝く『アメジスト聖遺物』を " + count + "個 右クリックで回収せよ！", NamedTextColor.AQUA);
+
+        BukkitTask particleTask = new BukkitRunnable() {
+            @Override
+            public void run() {
+                if (!sessions.containsKey(s.signLoc)) { cancel(); return; }
+                for (Location rLoc : s.relicLocs) {
+                    rLoc.getWorld().spawnParticle(Particle.END_ROD, rLoc.clone().add(0.5, 1.2, 0.5), 4, 0.2, 0.4, 0.2, 0.01);
+                }
+            }
+        }.runTaskTimer(plugin, 10L, 15L);
+        s.tasks.add(particleTask);
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  15. 呪いの魔晶石破壊 (CRYSTAL_SHATTER)
+    // ════════════════════════════════════════════════════════════
+    private void setupCrystalShatter(Session s) {
+        int count = s.qData.requiredAmount;
+        for (int i = 0; i < count; i++) {
+            double ang = (Math.PI * 2.0 / count) * i;
+            int dx = (int) Math.round(Math.cos(ang) * 8);
+            int dz = (int) Math.round(Math.sin(ang) * 8);
+            Location base = s.center.clone().add(dx, 0, dz).getBlock().getLocation();
+            setTempBlock(s, base, Material.OBSIDIAN);
+            setTempBlock(s, base.clone().add(0, 1, 0), Material.END_ROD);
+            Location crystal = base.clone().add(0, 2, 0);
+            setTempBlock(s, crystal, Material.AMETHYST_BLOCK);
+            s.crystalBlockLocs.add(crystal);
+        }
+        s.bossBar = Bukkit.createBossBar("💎 魔晶石破壊: 0 / " + count, BarColor.PURPLE, BarStyle.SOLID);
+        notifyParticipants(s, "💎 周囲の浮遊する『紫水晶（魔晶石）』を右クリックまたは弓で " + count + "個 破壊せよ！", NamedTextColor.LIGHT_PURPLE);
+
+        BukkitTask guardTask = new BukkitRunnable() {
+            int sec = 0;
+            @Override
+            public void run() {
+                if (!sessions.containsKey(s.signLoc)) { cancel(); return; }
+                sec++;
+                for (Location c : s.crystalBlockLocs) {
+                    c.getWorld().spawnParticle(Particle.WITCH, c.clone().add(0.5, 0.5, 0.5), 4, 0.3, 0.3, 0.3, 0.01);
+                }
+                if (sec == 2 || sec % 12 == 0) {
+                    int spawnNum = s.qData.rank.equals("B") ? 3 : 2;
+                    for (int i = 0; i < spawnNum; i++) {
+                        Location mLoc = s.center.clone().add(i == 0 ? -6 : (i == 1 ? 6 : 0), 0, -6);
+                        LivingEntity guard = (LivingEntity) mLoc.getWorld().spawnEntity(mLoc,
+                                s.qData.targetEntity != null ? s.qData.targetEntity : EntityType.ZOMBIE);
+                        double hp = s.qData.rank.equals("B") ? 55.0 : (s.qData.rank.equals("D") ? 30.0 : 20.0);
+                        AttributeUtil.setMaxHealth(guard, hp);
+                        if (plugin.getMobAppearanceManager() != null) {
+                            plugin.getMobAppearanceManager().customizeQuestMob(guard, s.qData, hp);
+                        }
+                        s.entities.add(guard.getUniqueId());
+                    }
+                }
+            }
+        }.runTaskTimer(plugin, 20L, 20L);
+        s.tasks.add(guardTask);
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  16. 魔物ウェーブ防衛戦 (WAVE_SURVIVAL)
+    // ════════════════════════════════════════════════════════════
+    private void setupWaveSurvival(Session s) {
+        s.currentWave = 1;
+        s.totalWaveSpawned = 0;
+        s.waveMobIds.clear();
+        s.bossBar = Bukkit.createBossBar("🌊 ウェーブ 1/3 | 撃破: 0 / " + s.qData.requiredAmount, BarColor.BLUE, BarStyle.SEGMENTED_10);
+        spawnWaveMobs(s, 1);
+
+        BukkitTask task = new BukkitRunnable() {
+            @Override
+            public void run() {
+                if (!sessions.containsKey(s.signLoc)) { cancel(); return; }
+                s.waveMobIds.removeIf(uid -> {
+                    Entity e = Bukkit.getEntity(uid);
+                    return e == null || e.isDead() || !e.isValid();
+                });
+                int killed = s.quest.getCurrentAmount();
+                int req = s.quest.getRequiredAmount();
+                syncBossBar(s, "🌊 ウェーブ " + s.currentWave + "/3 | 撃破: " + killed + " / " + req,
+                        Math.min(1.0, (double) killed / Math.max(1, req)),
+                        s.currentWave == 3 ? BarColor.RED : BarColor.BLUE);
+
+                if (s.waveMobIds.isEmpty() && killed < req && s.currentWave < 3) {
+                    s.currentWave++;
+                    for (UUID uid : s.quest.getParticipants()) {
+                        Player p = Bukkit.getPlayer(uid);
+                        if (p != null) {
+                            p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 60, 1));
+                            p.playSound(p.getLocation(), Sound.EVENT_RAID_HORN, 1.0f, 1.1f);
+                        }
+                    }
+                    spawnWaveMobs(s, s.currentWave);
+                }
+            }
+        }.runTaskTimer(plugin, 20L, 20L);
+        s.tasks.add(task);
+    }
+
+    private void spawnWaveMobs(Session s, int wave) {
+        int totalReq = s.qData.requiredAmount;
+        int remaining = Math.max(1, totalReq - s.totalWaveSpawned);
+        int waveCount = (wave == 3) ? remaining : Math.min(remaining, Math.max(2, totalReq / 3 + (wave - 1)));
+        s.totalWaveSpawned += waveCount;
+
+        World w = s.center.getWorld();
+        EntityType mType = s.qData.targetEntity != null ? s.qData.targetEntity : EntityType.ZOMBIE;
+        double baseHp = switch (s.qData.rank) {
+            case "D" -> 32;
+            case "C" -> 60;
+            case "B" -> 110;
+            case "A" -> 180;
+            default -> 20;
+        };
+        double partyMult = 1.0 + Math.max(0, s.quest.getParticipants().size() - 1) * 0.25;
+
+        for (int i = 0; i < waveCount; i++) {
+            double ang = (Math.PI * 2.0 / waveCount) * i;
+            Location loc = s.center.clone().add(Math.cos(ang) * 9, 0, Math.sin(ang) * 9);
+            LivingEntity mob = (LivingEntity) w.spawnEntity(loc, mType);
+            if (mob instanceof Piglin pig) pig.setImmuneToZombification(true);
+            if (mob instanceof PiglinBrute br) br.setImmuneToZombification(true);
+            double hp = baseHp * (0.9 + wave * 0.15) * partyMult;
+            AttributeUtil.setMaxHealth(mob, hp);
+            if (plugin.getMobAppearanceManager() != null) {
+                plugin.getMobAppearanceManager().customizeQuestMob(mob, s.qData, hp);
+            }
+            s.entities.add(mob.getUniqueId());
+            s.waveMobIds.add(mob.getUniqueId());
+            questManager.registerExternalQuestMob(mob.getUniqueId(), s.signLoc);
+        }
+        notifyParticipants(s, "🌊 第" + wave + "ウェーブ襲来！（敵 " + waveCount + "体）", wave == 3 ? NamedTextColor.RED : NamedTextColor.AQUA);
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  17. 魂回収儀式 (SOUL_RITUAL)
+    // ════════════════════════════════════════════════════════════
+    private void setupSoulRitual(Session s) {
+        spawnSoulNode(s);
+        spawnSoulNode(s);
+        s.bossBar = Bukkit.createBossBar("🕯 魂回収儀式: 0 / " + s.qData.requiredAmount, BarColor.BLUE, BarStyle.SOLID);
+        notifyParticipants(s, "🕯 青く灯る『ソウルランタン』を右クリックで " + s.qData.requiredAmount + "個 回収し、魂を鎮めよ！", NamedTextColor.AQUA);
+
+        BukkitTask task = new BukkitRunnable() {
+            int sec = 0;
+            @Override
+            public void run() {
+                if (!sessions.containsKey(s.signLoc)) { cancel(); return; }
+                sec++;
+                for (Location loc : s.soulNodeLocs) {
+                    loc.getWorld().spawnParticle(Particle.SOUL, loc.clone().add(0.5, 1.0, 0.5), 5, 0.2, 0.4, 0.2, 0.02);
+                }
+                if (sec == 1 || sec % 14 == 0) {
+                    int aliveGhosts = 0;
+                    for (UUID eid : new ArrayList<>(s.entities)) {
+                        Entity e = Bukkit.getEntity(eid);
+                        if (e != null && !e.isDead()) aliveGhosts++;
+                        else s.entities.remove(eid);
+                    }
+                    if (aliveGhosts < 2) {
+                        Location gLoc = s.center.clone().add((new Random().nextBoolean() ? 7 : -7), 0, -5);
+                        LivingEntity ghost = (LivingEntity) gLoc.getWorld().spawnEntity(gLoc, EntityType.SKELETON);
+                        double hp = s.qData.rank.equals("B") ? 55 : 28;
+                        AttributeUtil.setMaxHealth(ghost, hp);
+                        if (plugin.getMobAppearanceManager() != null) {
+                            plugin.getMobAppearanceManager().customizeGhost(ghost, "👻 儀式を妨げる亡霊", hp);
+                        }
+                        s.entities.add(ghost.getUniqueId());
+                    }
+                }
+            }
+        }.runTaskTimer(plugin, 20L, 20L);
+        s.tasks.add(task);
+    }
+
+    private void spawnSoulNode(Session s) {
+        Random rng = new Random();
+        for (int attempt = 0; attempt < 20; attempt++) {
+            int dx = rng.nextInt(15) - 7;
+            int dz = rng.nextInt(15) - 7;
+            Location pedestal = s.center.clone().add(dx, 0, dz).getBlock().getLocation();
+            Location lantern = pedestal.clone().add(0, 1, 0);
+            if (!s.soulNodeLocs.contains(lantern) && pedestal.getBlock().getType() == Material.AIR) {
+                setTempBlock(s, pedestal, Material.SOUL_SOIL);
+                setTempBlock(s, lantern, Material.SOUL_LANTERN);
+                s.soulNodeLocs.add(lantern);
+                lantern.getWorld().spawnParticle(Particle.SOUL, lantern.clone().add(0.5, 0.5, 0.5), 15, 0.3, 0.3, 0.3, 0.03);
+                return;
+            }
+        }
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  18. 疾風チェックポイント走破 (SPEED_RINGS)
+    // ════════════════════════════════════════════════════════════
+    private void setupSpeedRings(Session s) {
+        s.speedTimeLeft = 65;
+        relocateSpeedRing(s);
+        s.bossBar = Bukkit.createBossBar("⚡ 疾風走破: 0 / " + s.qData.requiredAmount + " | 残り 65秒", BarColor.YELLOW, BarStyle.SOLID);
+        notifyParticipants(s, "⚡ 移動速度UP中！光る『金台座のチェックポイント』を時間内に " + s.qData.requiredAmount + "回 踏み抜け！", NamedTextColor.YELLOW);
+
+        BukkitTask moveTask = new BukkitRunnable() {
+            int ticks = 0;
+            @Override
+            public void run() {
+                if (!sessions.containsKey(s.signLoc)) { cancel(); return; }
+                ticks++;
+                if (s.speedRingLoc != null) {
+                    s.speedRingLoc.getWorld().spawnParticle(Particle.END_ROD, s.speedRingLoc.clone().add(0.5, 1.3, 0.5), 6, 0.4, 0.5, 0.4, 0.01);
+                    for (UUID uid : s.quest.getParticipants()) {
+                        Player p = Bukkit.getPlayer(uid);
+                        if (p == null || p.getGameMode() == GameMode.SPECTATOR) continue;
+                        if (ticks % 4 == 0) {
+                            p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 50, 1, false, false));
+                        }
+                        if (p.getWorld().equals(s.speedRingLoc.getWorld())
+                                && p.getLocation().distanceSquared(s.speedRingLoc.clone().add(0.5, 0.5, 0.5)) <= 5.3) {
+                            s.quest.addProgress(1);
+                            p.playSound(s.speedRingLoc, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.5f);
+                            s.speedRingLoc.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, s.speedRingLoc.clone().add(0.5, 1.0, 0.5), 20, 0.4, 0.4, 0.4, 0);
+                            if (s.quest.isCompleted()) {
+                                cancel();
+                                questManager.completeQuest(s.quest, s.signLoc);
+                                return;
+                            }
+                            relocateSpeedRing(s);
+                            break;
+                        }
+                    }
+                }
+                if (ticks % 4 == 0) {
+                    s.speedTimeLeft--;
+                    syncBossBar(s, "⚡ 疾風走破: " + s.quest.getCurrentAmount() + " / " + s.quest.getRequiredAmount() + " | 残り " + Math.max(0, s.speedTimeLeft) + "秒",
+                            (double) s.quest.getCurrentAmount() / s.quest.getRequiredAmount(),
+                            s.speedTimeLeft <= 15 ? BarColor.RED : BarColor.YELLOW);
+                    if (s.speedTimeLeft <= 0) {
+                        cancel();
+                        questManager.failQuest(s.quest, s.signLoc, "制限時間内に走破できなかった！");
+                    }
+                }
+            }
+        }.runTaskTimer(plugin, 5L, 5L);
+        s.tasks.add(moveTask);
+    }
+
+    private void relocateSpeedRing(Session s) {
+        Location prev = s.speedRingLoc;
+        if (prev != null) prev.getBlock().setType(Material.AIR, false);
+        Random rng = new Random();
+        Location pick = s.center.getBlock().getLocation();
+        for (int attempt = 0; attempt < 25; attempt++) {
+            int dx = rng.nextInt(19) - 9;
+            int dz = rng.nextInt(19) - 9;
+            Location cand = s.center.clone().add(dx, 0, dz).getBlock().getLocation();
+            if (prev == null || cand.distanceSquared(prev) >= 64.0) {
+                pick = cand;
+                break;
+            }
+        }
+        setTempBlock(s, pick, Material.GOLD_BLOCK);
+        s.speedRingLoc = pick;
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  19. 魔物ボス連戦 (BOSS_RUSH)
+    // ════════════════════════════════════════════════════════════
+    private void setupBossRush(Session s, List<Location> targetSpawns) {
+        s.rushSpawned = 0;
+        s.bossBar = Bukkit.createBossBar("👑 ボス連戦 1/" + s.qData.requiredAmount, BarColor.RED, BarStyle.SEGMENTED_10);
+        spawnNextRushBoss(s, targetSpawns);
+
+        BukkitTask task = new BukkitRunnable() {
+            @Override
+            public void run() {
+                if (!sessions.containsKey(s.signLoc)) { cancel(); return; }
+                Entity be = s.rushBossId != null ? Bukkit.getEntity(s.rushBossId) : null;
+                if (be instanceof LivingEntity boss && !boss.isDead() && boss.isValid()) {
+                    syncBossBar(s, "👑 連戦 (" + s.rushSpawned + "/" + s.qData.requiredAmount + ") " + s.qData.title,
+                            Math.max(0.0, Math.min(1.0, boss.getHealth() / Math.max(1.0, s.rushBossMaxHp))), BarColor.RED);
+                } else if (s.rushSpawned < s.qData.requiredAmount) {
+                    spawnNextRushBoss(s, targetSpawns);
+                }
+            }
+        }.runTaskTimer(plugin, 15L, 15L);
+        s.tasks.add(task);
+    }
+
+    private void spawnNextRushBoss(Session s, List<Location> targetSpawns) {
+        s.rushSpawned++;
+        EntityType[] rushOrder = {EntityType.RAVAGER, EntityType.BLAZE, EntityType.IRON_GOLEM};
+        EntityType bType = rushOrder[(s.rushSpawned - 1) % rushOrder.length];
+        Location loc = (targetSpawns != null && !targetSpawns.isEmpty()) ? targetSpawns.get(0) : s.center;
+        LivingEntity boss = (LivingEntity) loc.getWorld().spawnEntity(loc, bType);
+        double hp = (s.qData.rank.equals("A") ? 200.0 : 110.0) * (1.0 + (s.rushSpawned - 1) * 0.2)
+                * (1.0 + Math.max(0, s.quest.getParticipants().size() - 1) * 0.25);
+        s.rushBossMaxHp = hp;
+        AttributeUtil.setScale(boss, 1.65);
+        AttributeUtil.setMaxHealth(boss, hp);
+        AttributeUtil.setAttackDamage(boss, s.qData.rank.equals("A") ? 13.0 : 8.5);
+        if (plugin.getMobAppearanceManager() != null) {
+            plugin.getMobAppearanceManager().customizeQuestMob(boss, s.qData, hp);
+        }
+        s.rushBossId = boss.getUniqueId();
+        s.entities.add(boss.getUniqueId());
+        questManager.registerExternalQuestMob(boss.getUniqueId(), s.signLoc);
+        loc.getWorld().strikeLightningEffect(loc);
+        notifyParticipants(s, "👑 【第" + s.rushSpawned + "戦目 / 全" + s.qData.requiredAmount + "戦】強敵が出現した！", NamedTextColor.DARK_RED);
+    }
+
+    // ════════════════════════════════════════════════════════════
     //  イベント処理（ブロッククリック / 採掘 / 狙撃命中 / 防衛保護）
     // ════════════════════════════════════════════════════════════
     @EventHandler
@@ -930,21 +1287,36 @@ public class GimmickQuestEngine implements Listener {
         if (event.getHitBlock() == null) return;
 
         ActiveQuest quest = questManager.getQuestOfPlayer(player);
-        if (quest == null || quest.getQuestType() != QuestType.SNIPER_TRIAL) return;
+        if (quest == null) return;
         Session s = sessions.get(quest.getSignLocation());
-        if (s == null || s.sniperTargetLoc == null) return;
+        if (s == null) return;
 
-        if (event.getHitBlock().getLocation().equals(s.sniperTargetLoc)) {
+        Location hitLoc = event.getHitBlock().getLocation();
+        if (quest.getQuestType() == QuestType.SNIPER_TRIAL && s.sniperTargetLoc != null) {
+            if (hitLoc.equals(s.sniperTargetLoc)) {
+                arrow.remove();
+                quest.addProgress(1);
+                s.sniperTargetLoc.getWorld().playSound(s.sniperTargetLoc, Sound.BLOCK_NOTE_BLOCK_CHIME, 1.2f, 1.6f);
+                s.sniperTargetLoc.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, s.sniperTargetLoc.clone().add(0.5, 0.5, 0.5), 25);
+                syncBossBar(s, "🏹 狙撃試練: " + quest.getCurrentAmount() + " / " + quest.getRequiredAmount() + " 命中",
+                        (double) quest.getCurrentAmount() / quest.getRequiredAmount(), BarColor.YELLOW);
+                if (quest.isCompleted()) {
+                    questManager.completeQuest(quest, s.signLoc);
+                } else {
+                    spawnNextSniperTarget(s);
+                }
+            }
+        } else if (quest.getQuestType() == QuestType.CRYSTAL_SHATTER && s.crystalBlockLocs.remove(hitLoc)) {
             arrow.remove();
+            hitLoc.getBlock().setType(Material.AIR, false);
+            hitLoc.getWorld().playSound(hitLoc, Sound.BLOCK_AMETHYST_BLOCK_BREAK, 1.2f, 1.1f);
+            hitLoc.getWorld().spawnParticle(Particle.WITCH, hitLoc.clone().add(0.5, 0.5, 0.5), 25, 0.4, 0.4, 0.4, 0.05);
             quest.addProgress(1);
-            s.sniperTargetLoc.getWorld().playSound(s.sniperTargetLoc, Sound.BLOCK_NOTE_BLOCK_CHIME, 1.2f, 1.6f);
-            s.sniperTargetLoc.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, s.sniperTargetLoc.clone().add(0.5, 0.5, 0.5), 25);
-            syncBossBar(s, "🏹 狙撃試練: " + quest.getCurrentAmount() + " / " + quest.getRequiredAmount() + " 命中",
-                    (double) quest.getCurrentAmount() / quest.getRequiredAmount(), BarColor.YELLOW);
+            syncBossBar(s, "💎 魔晶石破壊: " + quest.getCurrentAmount() + " / " + quest.getRequiredAmount(),
+                    (double) quest.getCurrentAmount() / quest.getRequiredAmount(), BarColor.PURPLE);
+            questManager.broadcastProgress(quest);
             if (quest.isCompleted()) {
                 questManager.completeQuest(quest, s.signLoc);
-            } else {
-                spawnNextSniperTarget(s);
             }
         }
     }
@@ -1092,6 +1464,51 @@ public class GimmickQuestEngine implements Listener {
                         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.2f);
                         questManager.broadcastProgress(quest);
                         if (quest.isCompleted()) questManager.completeQuest(quest, s.signLoc);
+                    }
+                    return true;
+                }
+            }
+            case PARKOUR_RELIC -> {
+                if (s.relicLocs.remove(bLoc)) {
+                    block.setType(Material.AIR, false);
+                    bLoc.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, bLoc.clone().add(0.5, 0.5, 0.5), 25, 0.4, 0.4, 0.4, 0);
+                    player.playSound(bLoc, Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.4f);
+                    quest.addProgress(1);
+                    syncBossBar(s, "🏃 空中遺跡アスレ: " + quest.getCurrentAmount() + " / " + quest.getRequiredAmount() + " 回収",
+                            (double) quest.getCurrentAmount() / quest.getRequiredAmount(), BarColor.BLUE);
+                    questManager.broadcastProgress(quest);
+                    if (quest.isCompleted()) questManager.completeQuest(quest, s.signLoc);
+                    return true;
+                }
+            }
+            case CRYSTAL_SHATTER -> {
+                if (s.crystalBlockLocs.remove(bLoc)) {
+                    block.setType(Material.AIR, false);
+                    bLoc.getWorld().spawnParticle(Particle.WITCH, bLoc.clone().add(0.5, 0.5, 0.5), 25, 0.4, 0.4, 0.4, 0.05);
+                    bLoc.getWorld().playSound(bLoc, Sound.BLOCK_AMETHYST_BLOCK_BREAK, 1.2f, 1.1f);
+                    quest.addProgress(1);
+                    syncBossBar(s, "💎 魔晶石破壊: " + quest.getCurrentAmount() + " / " + quest.getRequiredAmount(),
+                            (double) quest.getCurrentAmount() / quest.getRequiredAmount(), BarColor.PURPLE);
+                    questManager.broadcastProgress(quest);
+                    if (quest.isCompleted()) questManager.completeQuest(quest, s.signLoc);
+                    return true;
+                }
+            }
+            case SOUL_RITUAL -> {
+                if (s.soulNodeLocs.remove(bLoc)) {
+                    block.setType(Material.AIR, false);
+                    Block ped = bLoc.clone().add(0, -1, 0).getBlock();
+                    if (ped.getType() == Material.SOUL_SOIL) ped.setType(Material.AIR, false);
+                    bLoc.getWorld().spawnParticle(Particle.SOUL, bLoc.clone().add(0.5, 0.5, 0.5), 25, 0.3, 0.4, 0.3, 0.05);
+                    player.playSound(bLoc, Sound.BLOCK_SOUL_SAND_BREAK, 1.1f, 1.3f);
+                    quest.addProgress(1);
+                    syncBossBar(s, "🕯 魂回収儀式: " + quest.getCurrentAmount() + " / " + quest.getRequiredAmount(),
+                            (double) quest.getCurrentAmount() / quest.getRequiredAmount(), BarColor.BLUE);
+                    questManager.broadcastProgress(quest);
+                    if (quest.isCompleted()) {
+                        questManager.completeQuest(quest, s.signLoc);
+                    } else {
+                        spawnSoulNode(s);
                     }
                     return true;
                 }

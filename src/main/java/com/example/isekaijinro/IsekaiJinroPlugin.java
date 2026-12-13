@@ -33,9 +33,11 @@ import com.example.isekaijinro.role.MadmanActionManager;
 import com.example.isekaijinro.util.ItemKeyUtil;
 import com.example.isekaijinro.world.ArenaBuilder;
 import com.example.isekaijinro.world.ArenaType;
+import com.example.isekaijinro.world.WaitingParkourManager;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -63,6 +65,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
     private InvestigationLedger investigationLedger;
     private LobbyMenuManager lobbyMenuManager;
     private OpMenuManager opMenuManager;
+    private WaitingParkourManager waitingParkourManager;
 
     @Override
     public void onEnable() {
@@ -88,6 +91,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         investigationLedger     = new InvestigationLedger(this, playerManager);
         lobbyMenuManager        = new LobbyMenuManager(this, gameManager, playerManager);
         opMenuManager           = new OpMenuManager(this, gameManager, playerManager);
+        waitingParkourManager   = new WaitingParkourManager(this, gameManager, arenaBuilder);
 
         new ScoreboardManager(this, playerManager);
 
@@ -99,6 +103,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         pm.registerEvents(questBoardGUI, this);
         pm.registerEvents(lobbyMenuManager, this);
         pm.registerEvents(opMenuManager, this);
+        pm.registerEvents(waitingParkourManager, this);
         pm.registerEvents(deathManager, this);
         pm.registerEvents(communicationManager, this);
         pm.registerEvents(spectatorCompassManager, this);
@@ -113,9 +118,9 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         pm.registerEvents(new ArtifactManager(this, playerManager, communicationManager), this);
         pm.registerEvents(new LegendaryWeaponManager(this, arenaBuilder), this);
         pm.registerEvents(new MadmanActionManager(gameManager, deathManager, arenaBuilder), this);
-        pm.registerEvents(new ShopManager(playerManager), this);
+        pm.registerEvents(new ShopManager(playerManager, gameManager), this);
         pm.registerEvents(new GuildReceptionManager(this), this);
-        pm.registerEvents(new GuildAppraiserManager(playerManager), this);
+        pm.registerEvents(new GuildAppraiserManager(playerManager, gameManager), this);
         pm.registerEvents(new MoneyTransferListener(playerManager), this);
         pm.registerEvents(new GuiListener(gameManager), this);
 
@@ -133,10 +138,14 @@ public class IsekaiJinroPlugin extends JavaPlugin {
 
         for (Player p : Bukkit.getOnlinePlayers()) {
             playerManager.addPlayer(p);
+            PlayerData pd = playerManager.getPlayerData(p.getUniqueId());
+            if (pd == null || !pd.isSpectatorPreferred()) {
+                p.setGameMode(GameMode.ADVENTURE);
+            }
             lobbyMenuManager.giveLobbyItems(p);
         }
 
-        getLogger().info("異世界冒険者×人狼 v2.4.0 プラグインが有効になりました！");
+        getLogger().info("異世界冒険者×人狼 v2.5.0 プラグインが有効になりました！");
     }
 
     @Override
@@ -153,11 +162,17 @@ public class IsekaiJinroPlugin extends JavaPlugin {
     }
 
     public void runSetupWorld(Player player) {
-        player.sendMessage(Component.text("🏗 豪華ギルド広場と8面の共通アリーナ・魔王の玉座を自動建築中...", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("🏗 天空の待機ロビー・豪華ギルド広場・8面アリーナ・魔王の玉座を自動建築中...", NamedTextColor.YELLOW));
         arenaBuilder.setupFullWorld(player);
         questManager.refreshAllQuests(1, "E", false);
+        Location waitLoc = arenaBuilder.getWaitingLobbySpawn();
         for (Player p : Bukkit.getOnlinePlayers()) {
+            PlayerData pd = playerManager.getPlayerData(p.getUniqueId());
+            if (pd == null || !pd.isSpectatorPreferred()) {
+                p.setGameMode(GameMode.ADVENTURE);
+            }
             lobbyMenuManager.giveLobbyItems(p);
+            if (waitLoc != null && !p.equals(player)) p.teleport(waitLoc);
         }
         player.sendMessage(Component.text("✅ ワールド構築が完了しました！手元の『主催者メニュー』からゲーム設定・開始ができます！", NamedTextColor.GREEN));
     }
@@ -190,6 +205,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
     public InvestigationLedger getInvestigationLedger()     { return investigationLedger; }
     public LobbyMenuManager getLobbyMenuManager()           { return lobbyMenuManager; }
     public OpMenuManager getOpMenuManager()                 { return opMenuManager; }
+    public WaitingParkourManager getWaitingParkourManager() { return waitingParkourManager; }
 
     private boolean onAnyCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {

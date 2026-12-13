@@ -14,6 +14,12 @@ public enum QuestType {
     MINING_RUSH("⛏ 鉱脈発掘"),
     ESCORT("🛒 商人護送"),
     SNIPER_TRIAL("🏹 狙撃試練"),
+    PARKOUR_RELIC("🏃 空中遺跡アスレ"),
+    CRYSTAL_SHATTER("💎 魔晶石破壊"),
+    WAVE_SURVIVAL("🌊 魔物ウェーブ"),
+    SOUL_RITUAL("🕯 魂回収儀式"),
+    SPEED_RINGS("⚡ 疾風チェック"),
+    BOSS_RUSH("👑 魔物連戦"),
     NIGHT_ALTAR("🌙 禁断の祭壇"),
     NIGHT_BOUNTY("🌙 夜の賞金首");
 

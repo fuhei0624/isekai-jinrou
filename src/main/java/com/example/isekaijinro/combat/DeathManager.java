@@ -405,8 +405,16 @@ public class DeathManager implements Listener {
     public void onPlayerRespawn(PlayerRespawnEvent event) {
         Player player = event.getPlayer();
         if (gameManager.getCurrentState() == GameState.WAITING) {
+            Location waitingLoc = arenaBuilder != null ? arenaBuilder.getWaitingLobbySpawn() : null;
+            if (waitingLoc != null) event.setRespawnLocation(waitingLoc);
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!player.isOnline()) return;
+                if (!player.isOnline() || gameManager.getCurrentState() != GameState.WAITING) return;
+                PlayerData pd = playerManager.getPlayerData(player.getUniqueId());
+                if (pd != null && pd.isSpectatorPreferred()) {
+                    player.setGameMode(GameMode.SPECTATOR);
+                } else {
+                    player.setGameMode(GameMode.ADVENTURE);
+                }
                 if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(player);
             }, 1L);
             return;
