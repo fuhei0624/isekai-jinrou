@@ -1,11 +1,56 @@
 name: IsekaiJinro
-version: 1.0.0
+version: 2.2.0
 main: com.example.isekaijinro.IsekaiJinroPlugin
 api-version: '1.21'
-author: example
-description: 異世界冒険者×人狼 - 昼はクエスト探索、夜は会議と暗殺の人狼ゲーム
+author: fuhei0624
+description: 異世界冒険者×人狼 - 投票なし完全アクション型・自動建築・VCなし合図・本格推理ギミック対応
 
 commands:
+  setupworld:
+    description: ギルド広場と5種の共通アリーナ・NPC・案内/リアルタイム出撃ホログラムを自動建築する
+    usage: /setupworld
+    permission: minecraft.command.op
+  setlobby:
+    description: ギルド広場(ロビー)座標を現在地に上書きする
+    usage: /setlobby
+    permission: minecraft.command.op
+  setarena:
+    description: 共通アリーナの座標を現在地に上書きする
+    usage: /setarena <アリーナ種別>
+    permission: minecraft.command.op
+  quests:
+    description: ギルドクエスト掲示板GUIを開く
+    usage: /quests
+  ledger:
+    description: ギルド出撃台帳（アリバイ履歴GUI）を開く
+    usage: /ledger
+  darkmarket:
+    description: 魔族専用の闇市GUIを開く
+    usage: /darkmarket
+  spectate:
+    description: 観戦者用ワープ先一覧GUIを開く
+    usage: /spectate
+  triggerinvasion:
+    description: 突発盗賊団襲撃イベントを強制発動する
+    usage: /triggerinvasion
+    permission: minecraft.command.op
+  joininvasion:
+    description: 発生中の突発盗賊団迎撃イベントに参加する
+    usage: /joininvasion
+  signal:
+    description: 合図・意思疎通GUIを開く
+    usage: /signal
+  shareinfo:
+    description: 占い・遺体調査結果を全体に共有する（内部用）
+    usage: /shareinfo <token>
+  raidboss:
+    description: 最終決戦「魔王レイド」を強制発動する
+    usage: /raidboss
+    permission: minecraft.command.op
+  madmanitem:
+    description: 狂人用の妨害アイテムを入手する
+    usage: /madmanitem
+    permission: minecraft.command.op
   gameconfig:
     description: ゲーム設定GUIを開く
     usage: /gameconfig
@@ -19,7 +64,7 @@ commands:
     usage: /gamestop
     permission: minecraft.command.op
   returnroom:
-    description: 自分の個室に帰還する
+    description: ギルド広場（または個室）に帰還する
     usage: /returnroom
   eco:
     description: エメラルドを追加する

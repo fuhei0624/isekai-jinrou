@@ -29,8 +29,7 @@ public class OpMenuManager implements Listener {
     public static final String TITLE_MAIN = "OP管理メニュー";
     public static final String TITLE_ECO = "OP管理 - エメラルド追加";
     public static final String TITLE_POINT = "OP管理 - 貢献度追加";
-    public static final String TITLE_STAGE_1 = "OP管理 - ステージ/強制受注 (1/2)";
-    public static final String TITLE_STAGE_2 = "OP管理 - ステージ/強制受注 (2/2)";
+    public static final String TITLE_STAGE_1 = "OP管理 - ステージ/強制受注";
     public static final String TITLE_STAGE_TARGET = "OP管理 - 対象選択";
 
     public OpMenuManager(IsekaiJinroPlugin plugin, GameManager gameManager, PlayerManager playerManager) {
@@ -43,20 +42,26 @@ public class OpMenuManager implements Listener {
         Inventory inv = Bukkit.createInventory(null, 45, Component.text(TITLE_MAIN));
         inv.setItem(10, createItem(Material.COMMAND_BLOCK, "ゲーム設定 (/gameconfig)", ""));
         inv.setItem(11, createItem(Material.BARRIER, "ゲーム強制終了 (/gamestop)", ""));
-        inv.setItem(13, createItem(Material.ENDER_PEARL, "個室にワープ (/returnroom)", ""));
-        inv.setItem(14, createItem(Material.NAME_TAG, "名前変更 (/nicename)", "クリックするとチャットに入力案内が出ます"));
+        inv.setItem(12, createItem(Material.BEACON, "ワールド一発自動構築 (/setupworld)", "広場・アリーナ5種・NPC・看板を自動生成"));
+        inv.setItem(13, createItem(Material.ENDER_PEARL, "ギルド広場にワープ (/returnroom)", ""));
+        inv.setItem(14, createItem(Material.NAME_TAG, "名前変更 (/nicename)", "チャット入力で表示名変更"));
 
         inv.setItem(19, createItem(Material.EMERALD, "エメラルドを追加 (/eco)", "クリックで金額選択へ"));
         inv.setItem(20, createItem(Material.EXPERIENCE_BOTTLE, "貢献度を追加 (/point)", "クリックでポイント選択へ"));
         inv.setItem(21, createItem(Material.ENCHANTED_BOOK, "暗殺の魔導書を入手 (/book)", ""));
         inv.setItem(22, createItem(Material.AMETHYST_SHARD, "特殊アイテムを入手 (/artifact)", ""));
         inv.setItem(23, createItem(Material.AMETHYST_CLUSTER, "魔石を入手 (/dropitem)", ""));
+        inv.setItem(24, createItem(Material.COBWEB, "狂人アイテム入手 (/madmanitem)", "煙幕・偽樽・足止め罠"));
 
         inv.setItem(28, createItem(Material.VILLAGER_SPAWN_EGG, "装備屋を召喚 (/spawnshop)", ""));
         inv.setItem(29, createItem(Material.VILLAGER_SPAWN_EGG, "ギルド係員を召喚 (/spawnreception)", ""));
         inv.setItem(30, createItem(Material.VILLAGER_SPAWN_EGG, "鑑定士を召喚 (/spawnappraiser)", ""));
 
-        inv.setItem(33, createItem(Material.GRASS_BLOCK, "ステージ設定 ＆ 強制受注", "全クエストのステージ設定やデバッグ受注ができます"));
+        inv.setItem(31, createItem(Material.IRON_AXE, "突発盗賊襲撃イベント (/triggerinvasion)", "盗賊団襲撃を強制発生"));
+        inv.setItem(32, createItem(Material.WITHER_SKELETON_SKULL, "魔王レイド即時発動 (/raidboss)", "最終決戦の動作確認用"));
+        inv.setItem(33, createItem(Material.GRASS_BLOCK, "クエスト一覧 ＆ 強制受注", "全29クエストのステージ設定やデバッグ受注"));
+        inv.setItem(34, createItem(Material.ENDER_EYE, "魔族の闇市テスト (/darkmarket)", "魔族専用闇市GUIを開く"));
+        inv.setItem(35, createItem(Material.OAK_SIGN, "クエスト掲示板GUI (/quests)", "プレイヤー向け掲示板GUIを開く"));
         player.openInventory(inv);
     }
 
@@ -80,22 +85,12 @@ public class OpMenuManager implements Listener {
 
     public void openStageMenu1(Player player) {
         Inventory inv = Bukkit.createInventory(null, 54, Component.text(TITLE_STAGE_1));
-        for (int i = 1; i <= 45; i++) {
-            QuestRegistry.QuestData q = QuestRegistry.getQuestById(i);
-            if (q != null) inv.setItem(i - 1, createItem(Material.MAP, "ID:" + i + " " + q.title, "クリックして設定/受注を選択"));
+        List<QuestRegistry.QuestData> all = QuestRegistry.getAllQuests();
+        for (int i = 0; i < Math.min(45, all.size()); i++) {
+            QuestRegistry.QuestData q = all.get(i);
+            inv.setItem(i, createItem(Material.MAP, "ID:" + q.id + " " + q.title, "[" + q.rank + "級 / " + q.type.getDisplayName() + "]"));
         }
         inv.setItem(45, createItem(Material.BARRIER, "戻る", ""));
-        inv.setItem(53, createItem(Material.ARROW, "次へ", ""));
-        player.openInventory(inv);
-    }
-
-    public void openStageMenu2(Player player) {
-        Inventory inv = Bukkit.createInventory(null, 54, Component.text(TITLE_STAGE_2));
-        for (int i = 46; i <= 47; i++) {
-            QuestRegistry.QuestData q = QuestRegistry.getQuestById(i);
-            if (q != null) inv.setItem(i - 46, createItem(Material.MAP, "ID:" + i + " " + q.title, "クリックして設定/受注を選択"));
-        }
-        inv.setItem(45, createItem(Material.ARROW, "戻る", ""));
         player.openInventory(inv);
     }
 
@@ -127,6 +122,8 @@ public class OpMenuManager implements Listener {
         event.setCancelled(true);
 
         if (!(event.getWhoClicked() instanceof Player player)) return;
+        if (event.getClickedInventory() == null || event.getClickedInventory() != event.getView().getTopInventory()) return;
+
         ItemStack item = event.getCurrentItem();
         if (item == null || item.getItemMeta() == null || item.getItemMeta().displayName() == null) return;
         String itemName = PlainTextComponentSerializer.plainText().serialize(item.getItemMeta().displayName());
@@ -136,52 +133,44 @@ public class OpMenuManager implements Listener {
         if (viewTitle.equals(TITLE_MAIN)) {
             if (itemName.contains("ゲーム設定")) player.performCommand("gameconfig");
             else if (itemName.contains("ゲーム強制終了")) { player.performCommand("gamestop"); player.closeInventory(); }
-            else if (itemName.contains("個室にワープ")) { player.performCommand("returnroom"); player.closeInventory(); }
-            else if (itemName.contains("名前変更")) { player.closeInventory(); player.sendMessage(Component.text("チャット欄を開いて「/nicename <新しい名前>」と入力してください！", NamedTextColor.GREEN)); }
+            else if (itemName.contains("ワールド一発自動構築")) { player.performCommand("setupworld"); player.closeInventory(); }
+            else if (itemName.contains("ギルド広場にワープ")) { player.performCommand("returnroom"); player.closeInventory(); }
+            else if (itemName.contains("名前変更")) { player.closeInventory(); player.sendMessage(Component.text("「/nicename <新しい名前>」と入力してください！", NamedTextColor.GREEN)); }
             else if (itemName.contains("エメラルドを追加")) openEcoMenu(player);
             else if (itemName.contains("貢献度を追加")) openPointMenu(player);
             else if (itemName.contains("暗殺の魔導書")) player.performCommand("book");
             else if (itemName.contains("特殊アイテム")) player.performCommand("artifact");
             else if (itemName.contains("魔石を入手")) player.performCommand("dropitem");
+            else if (itemName.contains("狂人アイテム")) player.performCommand("madmanitem");
             else if (itemName.contains("装備屋を召喚")) { player.performCommand("spawnshop"); player.closeInventory(); }
             else if (itemName.contains("ギルド係員を召喚")) { player.performCommand("spawnreception"); player.closeInventory(); }
             else if (itemName.contains("鑑定士を召喚")) { player.performCommand("spawnappraiser"); player.closeInventory(); }
-            else if (itemName.contains("ステージ設定")) openStageMenu1(player);
-        }
-        else if (viewTitle.equals(TITLE_ECO)) {
+            else if (itemName.contains("魔王レイド")) { player.performCommand("raidboss"); player.closeInventory(); }
+            else if (itemName.contains("突発盗賊襲撃")) { player.performCommand("triggerinvasion"); player.closeInventory(); }
+            else if (itemName.contains("闇市テスト")) { player.performCommand("darkmarket"); }
+            else if (itemName.contains("クエスト掲示板GUI")) { player.performCommand("quests"); }
+            else if (itemName.contains("クエスト一覧")) openStageMenu1(player);
+        } else if (viewTitle.equals(TITLE_ECO)) {
             if (itemName.contains("戻る")) { openMainMenu(player); return; }
             PlayerData data = playerManager.getPlayerData(player.getUniqueId());
-            if (data != null) {
-                int amount = Integer.parseInt(itemName.replaceAll("[^0-9]", ""));
-                data.addEmeralds(amount);
-                player.sendMessage(Component.text(amount + "E を追加しました！(現在: " + data.getEmeralds() + "E)", NamedTextColor.AQUA));
-            }
-        }
-        else if (viewTitle.equals(TITLE_POINT)) {
+            if (data == null) { playerManager.addPlayer(player); data = playerManager.getPlayerData(player.getUniqueId()); }
+            int amount = Integer.parseInt(itemName.replaceAll("[^0-9]", ""));
+            data.addEmeralds(amount);
+            player.sendMessage(Component.text(amount + "E を追加しました！(現在: " + data.getEmeralds() + "E)", NamedTextColor.AQUA));
+        } else if (viewTitle.equals(TITLE_POINT)) {
             if (itemName.contains("戻る")) { openMainMenu(player); return; }
             PlayerData data = playerManager.getPlayerData(player.getUniqueId());
-            if (data != null) {
-                int amount = Integer.parseInt(itemName.replaceAll("[^0-9]", ""));
-                data.addPoints(amount);
-                player.sendMessage(Component.text("貢献度 " + amount + "pt を追加しました！(現在: " + data.getContributionPoints() + "pt)", NamedTextColor.AQUA));
-            }
-        }
-        else if (viewTitle.equals(TITLE_STAGE_1)) {
-            if (itemName.contains("次へ")) openStageMenu2(player);
-            else if (itemName.contains("戻る")) openMainMenu(player);
+            if (data == null) { playerManager.addPlayer(player); data = playerManager.getPlayerData(player.getUniqueId()); }
+            int amount = Integer.parseInt(itemName.replaceAll("[^0-9]", ""));
+            data.addPoints(amount);
+            player.sendMessage(Component.text("貢献度 " + amount + "pt を追加しました！(現在: " + data.getContributionPoints() + "pt)", NamedTextColor.AQUA));
+        } else if (viewTitle.equals(TITLE_STAGE_1)) {
+            if (itemName.contains("戻る")) openMainMenu(player);
             else if (itemName.startsWith("ID:")) {
                 int id = Integer.parseInt(itemName.split(" ")[0].replace("ID:", ""));
                 openStageTargetMenu(player, id);
             }
-        }
-        else if (viewTitle.equals(TITLE_STAGE_2)) {
-            if (itemName.contains("戻る")) openStageMenu1(player);
-            else if (itemName.startsWith("ID:")) {
-                int id = Integer.parseInt(itemName.split(" ")[0].replace("ID:", ""));
-                openStageTargetMenu(player, id);
-            }
-        }
-        else if (viewTitle.equals(TITLE_STAGE_TARGET)) {
+        } else if (viewTitle.equals(TITLE_STAGE_TARGET)) {
             if (itemName.contains("戻る")) { openStageMenu1(player); return; }
 
             String lore = "";
@@ -190,13 +179,10 @@ public class OpMenuManager implements Listener {
             }
             int id = Integer.parseInt(lore.replace("ID:", ""));
 
-            if (itemName.contains("プレイヤー開始位置")) {
-                player.performCommand("setstage player " + id);
-            } else if (itemName.contains("ターゲット出現位置")) {
-                player.performCommand("setstage target " + id);
-            } else if (itemName.contains("ステージ設定リセット")) {
-                player.performCommand("setstage clear " + id);
-            } else if (itemName.contains("クエスト強制受注")) {
+            if (itemName.contains("プレイヤー開始位置")) player.performCommand("setstage player " + id);
+            else if (itemName.contains("ターゲット出現位置")) player.performCommand("setstage target " + id);
+            else if (itemName.contains("ステージ設定リセット")) player.performCommand("setstage clear " + id);
+            else if (itemName.contains("クエスト強制受注")) {
                 player.performCommand("debugquest " + id);
                 player.closeInventory();
             }

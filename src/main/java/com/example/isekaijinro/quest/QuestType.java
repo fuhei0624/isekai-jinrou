@@ -2,10 +2,20 @@ package com.example.isekaijinro.quest;
 
 public enum QuestType {
     SUBJUGATION("討伐"),
-    DELIVERY("採取・納品"),
-    CHORE("雑用"),
-    SPECIAL("特殊"),
-    BOSS("ボス討伐");
+    BOSS("ボス討伐"),
+    DEFENSE("拠点防衛"),
+    STEALTH("音感知ステルス"),
+    COLLAPSE_RUN("崩壊サバイバル"),
+    MIMIC_HUNT("ミミック宝探し"),
+    COOP_SWITCH("協力スイッチ"),
+    DARK_MAZE("暗闇の迷宮"),
+    MEMORY_PUZZLE("記憶パズル"),
+    GATHER_DELIVERY("採取・納品"),
+    MINING_RUSH("⛏ 鉱脈発掘"),
+    ESCORT("🛒 商人護送"),
+    SNIPER_TRIAL("🏹 狙撃試練"),
+    NIGHT_ALTAR("🌙 禁断の祭壇"),
+    NIGHT_BOUNTY("🌙 夜の賞金首");
 
     private final String displayName;
 

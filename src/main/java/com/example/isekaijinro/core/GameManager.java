@@ -5,13 +5,18 @@ import com.example.isekaijinro.player.PlayerData;
 import com.example.isekaijinro.player.PlayerManager;
 import com.example.isekaijinro.role.DemonActionManager;
 import com.example.isekaijinro.role.Role;
+import com.example.isekaijinro.util.AttributeUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.Sound;
+import org.bukkit.boss.BarColor;
+import org.bukkit.boss.BarStyle;
+import org.bukkit.boss.BossBar;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
@@ -25,9 +30,18 @@ public class GameManager {
     private int demonCount = 1;
     private int madmanCount = 0;
     private int homunculusChance = 0;
-    private int dayDurationMinutes = 5;
-    private int nightDurationMinutes = 1;
+    private int dayDurationMinutes = 3;
+    private int nightDurationMinutes = 2;
     private int currentDay = 1;
+
+    // 開始45秒間の暗殺/PvP保護
+    private long gameStartMillis = 0L;
+    private static final long START_PROTECTION_MS = 45_000L;
+
+    // ギルド討伐ゲージ（100%で魔王レイド発動）
+    private int guildGauge = 0;
+    private int guildGaugeTarget = 100;
+    private BossBar guildGaugeBar;
 
     public GameManager(IsekaiJinroPlugin plugin, PlayerManager playerManager) {
         this.plugin = plugin;
@@ -38,10 +52,39 @@ public class GameManager {
 
     public void startGame() {
         if (currentState != GameState.WAITING) return;
+
+        if (plugin.getArenaBuilder() != null && !plugin.getArenaBuilder().isSetupComplete()) {
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                p.sendMessage(Component.text("⚠ 先にOPが /setupworld を実行してワールドを構築してください！", NamedTextColor.RED));
+            }
+            return;
+        }
+
+        cleanupActiveSystems();
         playerManager.resetAll();
         playerManager.assignRoles(demonCount, madmanCount, homunculusChance);
-        currentState = GameState.DAY;
-        currentDay = 1;
+
+        int count = Math.max(1, playerManager.getParticipatingPlayers().size());
+        this.guildGauge = 0;
+        this.guildGaugeTarget = Math.max(100, count * 35);
+        this.gameStartMillis = System.currentTimeMillis();
+        this.currentDay = 1;
+        this.currentState = GameState.DAY;
+
+        // 全員ロビーへ＆サバイバル＆体力全快＆残留ポーション全解除
+        Location lobby = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getLobbySpawn() : null;
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            p.setGameMode(GameMode.SURVIVAL);
+            p.setHealth(AttributeUtil.getMaxHealth(p));
+            p.setFoodLevel(20);
+            for (var effect : p.getActivePotionEffects()) {
+                p.removePotionEffect(effect.getType());
+            }
+            if (lobby != null) p.teleport(lobby);
+            p.sendMessage(Component.text("🛡 開始45秒間は安全保護タイムです（PvP・暗殺無効）", NamedTextColor.AQUA));
+        }
+
+        initGuildGaugeBar();
         timeManager.startDayPhase(dayDurationMinutes);
     }
 
@@ -50,57 +93,186 @@ public class GameManager {
         timeManager.stopTimer();
         currentState = GameState.WAITING;
         currentDay = 1;
+        cleanupActiveSystems();
         playerManager.resetAll();
+
+        Location lobby = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getLobbySpawn() : null;
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (p.getGameMode() == GameMode.SPECTATOR) p.setGameMode(GameMode.SURVIVAL);
+            if (lobby != null) p.teleport(lobby);
+        }
     }
 
+    private void cleanupActiveSystems() {
+        removeGuildGaugeBar();
+        if (plugin.getQuestManager() != null) plugin.getQuestManager().resetAllQuests();
+        if (plugin.getDemonLordRaidManager() != null) plugin.getDemonLordRaidManager().cleanup();
+        if (plugin.getDeathManager() != null) plugin.getDeathManager().clearAllBarrels();
+        if (plugin.getCommunicationManager() != null) plugin.getCommunicationManager().cleanup();
+        if (plugin.getMobAppearanceManager() != null) plugin.getMobAppearanceManager().cleanup();
+        if (plugin.getWorldInvasionManager() != null) plugin.getWorldInvasionManager().cleanup();
+        if (plugin.getDemonActionManager() != null) plugin.getDemonActionManager().resetState();
+        if (plugin.getPlayerSessionListener() != null) plugin.getPlayerSessionListener().cleanup();
+        if (plugin.getInvestigationLedger() != null) plugin.getInvestigationLedger().reset();
+    }
+
+    public void syncBossBarForPlayer(Player player) {
+        if (guildGaugeBar != null && !guildGaugeBar.getPlayers().contains(player)) {
+            guildGaugeBar.addPlayer(player);
+        }
+    }
+
+    public boolean isStartProtectionActive() {
+        if (currentState == GameState.WAITING) return true;
+        return (System.currentTimeMillis() - gameStartMillis) < START_PROTECTION_MS;
+    }
+
+    public long getRemainingProtectionSeconds() {
+        long elapsed = System.currentTimeMillis() - gameStartMillis;
+        return Math.max(0L, (START_PROTECTION_MS - elapsed) / 1000L + 1L);
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  ギルド討伐ゲージ ＆ 魔王レイド発動
+    // ════════════════════════════════════════════════════════════
+    private void initGuildGaugeBar() {
+        removeGuildGaugeBar();
+        guildGaugeBar = Bukkit.createBossBar("⚔ ギルド討伐ゲージ: 0% (100%で魔王決戦！)", BarColor.BLUE, BarStyle.SEGMENTED_10);
+        guildGaugeBar.setProgress(0.0);
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            guildGaugeBar.addPlayer(p);
+        }
+    }
+
+    private void removeGuildGaugeBar() {
+        if (guildGaugeBar != null) {
+            guildGaugeBar.removeAll();
+            guildGaugeBar.setVisible(false);
+            guildGaugeBar = null;
+        }
+    }
+
+    public void addGuildGauge(int amount, String reason) {
+        if (currentState != GameState.DAY && currentState != GameState.NIGHT) return;
+        if (amount <= 0) return;
+
+        int prevPct = getGuildGaugePercent();
+        guildGauge = Math.min(guildGaugeTarget, guildGauge + amount);
+        double ratio = Math.max(0.0, Math.min(1.0, (double) guildGauge / guildGaugeTarget));
+        int pct = (int) Math.round(ratio * 100.0);
+        int deltaPct = Math.max(1, pct - prevPct);
+
+        if (guildGaugeBar != null) {
+            guildGaugeBar.setProgress(ratio);
+            guildGaugeBar.setTitle("⚔ ギルド討伐ゲージ: " + pct + "% (100%で魔王決戦！)");
+            if (pct >= 75) guildGaugeBar.setColor(BarColor.YELLOW);
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (!guildGaugeBar.getPlayers().contains(p)) guildGaugeBar.addPlayer(p);
+            }
+        }
+
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            p.sendMessage(Component.text("📈 [" + reason + "] ギルド討伐ゲージ +" + deltaPct + "%（現在 " + pct + "%）", NamedTextColor.AQUA));
+        }
+
+        if (guildGauge >= guildGaugeTarget) {
+            removeGuildGaugeBar();
+            if (plugin.getDemonLordRaidManager() != null) {
+                plugin.getDemonLordRaidManager().startRaid();
+            }
+        }
+    }
+
+    public int getGuildGaugePercent() {
+        if (guildGaugeTarget <= 0) return 0;
+        return (int) Math.min(100L, Math.round((double) guildGauge * 100.0 / guildGaugeTarget));
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  勝利判定（参加者のみ集計・狂人は冒険者に含めない）
+    // ════════════════════════════════════════════════════════════
     public void checkWinCondition() {
         if (currentState == GameState.WAITING) return;
         int adventurerCount = 0;
-        int demonCount = 0;
+        int demonAliveCount = 0;
         boolean homunculusAlive = false;
 
-        for (PlayerData data : playerManager.getAllPlayerData()) {
+        for (PlayerData data : playerManager.getParticipatingPlayers()) {
             if (!data.isAlive()) continue;
-            if (data.getRole() == Role.ADVENTURER || data.getRole() == Role.MADMAN) adventurerCount++;
-            else if (data.getRole() == Role.DEMON) demonCount++;
+            if (data.getRole() == Role.ADVENTURER) adventurerCount++;
+            else if (data.getRole() == Role.DEMON) demonAliveCount++;
             else if (data.getRole() == Role.HOMUNCULUS) homunculusAlive = true;
         }
 
-        if (demonCount == 0) endGameWithWinner(homunculusAlive ? Role.HOMUNCULUS : Role.ADVENTURER);
-        else if (adventurerCount == 0) endGameWithWinner(homunculusAlive ? Role.HOMUNCULUS : Role.DEMON);
+        if (demonAliveCount == 0) {
+            endGameWithWinner(homunculusAlive ? Role.HOMUNCULUS : Role.ADVENTURER);
+        } else if (adventurerCount == 0) {
+            endGameWithWinner(homunculusAlive ? Role.HOMUNCULUS : Role.DEMON);
+        }
+    }
+
+    public void onDemonLordDefeated() {
+        if (currentState == GameState.WAITING) return;
+        boolean homunculusAlive = false;
+        for (PlayerData data : playerManager.getParticipatingPlayers()) {
+            if (data.isAlive() && data.getRole() == Role.HOMUNCULUS) {
+                homunculusAlive = true;
+                break;
+            }
+        }
+        endGameWithWinner(homunculusAlive ? Role.HOMUNCULUS : Role.ADVENTURER);
     }
 
     private void endGameWithWinner(Role winner) {
-        timeManager.stopTimer();
+        timeManager.stopTimerSilent();
         currentState = GameState.WAITING;
-        String winnerTitle = "";
-        NamedTextColor color = NamedTextColor.WHITE;
+        cleanupActiveSystems();
 
-        if (winner == Role.ADVENTURER) { winnerTitle = "冒険者陣営の勝利！"; color = NamedTextColor.GREEN; }
-        else if (winner == Role.DEMON) { winnerTitle = "魔王軍(魔族)の勝利！"; color = NamedTextColor.RED; }
-        else if (winner == Role.HOMUNCULUS) { winnerTitle = "ホムンクルス 単独勝利！"; color = NamedTextColor.LIGHT_PURPLE; }
+        String winnerTitle;
+        NamedTextColor color;
+        if (winner == Role.ADVENTURER) {
+            winnerTitle = "🛡 冒険者陣営の勝利！";
+            color = NamedTextColor.GREEN;
+        } else if (winner == Role.DEMON) {
+            winnerTitle = "😈 魔王軍(魔族)の勝利！";
+            color = NamedTextColor.RED;
+        } else {
+            winnerTitle = "🧪 ホムンクルス 単独勝利！";
+            color = NamedTextColor.LIGHT_PURPLE;
+        }
+
+        // 役職の答え合わせメッセージを作成
+        StringBuilder roleReveal = new StringBuilder("【役職公開】 ");
+        for (PlayerData d : playerManager.getParticipatingPlayers()) {
+            Player p = Bukkit.getPlayer(d.getUuid());
+            String name = d.getNickname() != null ? d.getNickname() : (p != null ? p.getName() : "???");
+            roleReveal.append(name).append("(").append(d.getRole().getDisplayName()).append(")  ");
+        }
 
         for (Player p : Bukkit.getOnlinePlayers()) {
             p.showTitle(Title.title(Component.text(winnerTitle, color), Component.text("ゲームが終了しました", NamedTextColor.GRAY)));
             p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
+            p.sendMessage(Component.text(roleReveal.toString(), NamedTextColor.GOLD));
         }
+        broadcastMvpSummary();
 
         new BukkitRunnable() {
             @Override
             public void run() {
+                Location lobby = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getLobbySpawn() : null;
                 for (Player p : Bukkit.getOnlinePlayers()) {
-                    p.sendMessage(Component.text("新しいゲームの受付を開始します！", NamedTextColor.AQUA));
+                    p.sendMessage(Component.text("新しいゲームの受付を開始します！(/gameconfig)", NamedTextColor.AQUA));
                     if (p.getGameMode() == GameMode.SPECTATOR) p.setGameMode(GameMode.SURVIVAL);
+                    if (lobby != null) p.teleport(lobby);
                 }
                 currentDay = 1;
                 playerManager.resetAll();
             }
-        }.runTaskLater(plugin, 200L);
+        }.runTaskLater(plugin, 160L);
     }
 
-    // 昼フェーズ開始時に魔族の「使用済み」魔導書を復活させる
     public void resetDemonMagicBooks() {
-        for (PlayerData data : playerManager.getAllPlayerData()) {
+        for (PlayerData data : playerManager.getParticipatingPlayers()) {
             if (data.getRole() != Role.DEMON) continue;
             Player p = Bukkit.getPlayer(data.getUuid());
             if (p == null || !p.isOnline()) continue;
@@ -144,14 +316,51 @@ public class GameManager {
     public void advanceDay() { currentDay++; }
 
     public String getDailyRank() {
-        switch (currentDay) {
-            case 1: return "E";
-            case 2: return "D";
-            case 3: return "C";
-            case 4: return "B";
-            default: return "A";
-        }
+        return switch (currentDay) {
+            case 1 -> "E";
+            case 2 -> "D";
+            case 3 -> "C";
+            case 4 -> "B";
+            default -> "A";
+        };
     }
 
     public TimeManager getTimeManager() { return timeManager; }
+
+    private void broadcastMvpSummary() {
+        var list = playerManager.getParticipatingPlayers();
+        if (list.isEmpty()) return;
+
+        PlayerData topQuest = null, topDamage = null, topRich = null, topHunter = null, topAssassin = null;
+        for (PlayerData d : list) {
+            if (topQuest == null || d.getQuestsCompleted() > topQuest.getQuestsCompleted()) topQuest = d;
+            if (topDamage == null || d.getTotalDamageDealt() > topDamage.getTotalDamageDealt()) topDamage = d;
+            if (topRich == null || d.getTotalEmeraldsEarned() > topRich.getTotalEmeraldsEarned()) topRich = d;
+            if (topHunter == null || d.getDemonsKilled() > topHunter.getDemonsKilled()) topHunter = d;
+            if (topAssassin == null || d.getAssassinationsCount() > topAssassin.getAssassinationsCount()) topAssassin = d;
+        }
+
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        lines.add("🏆 ══════ 試合MVP発表 ══════");
+        if (topQuest != null && topQuest.getQuestsCompleted() > 0)
+            lines.add("  📜 最多クエスト: " + nameOf(topQuest) + " (" + topQuest.getQuestsCompleted() + "回)");
+        if (topDamage != null && topDamage.getTotalDamageDealt() > 0)
+            lines.add("  ⚔ 最多ダメージ: " + nameOf(topDamage) + " (" + (int) Math.round(topDamage.getTotalDamageDealt()) + ")");
+        if (topRich != null && topRich.getTotalEmeraldsEarned() > 0)
+            lines.add("  💰 最多獲得E: " + nameOf(topRich) + " (" + topRich.getTotalEmeraldsEarned() + "E)");
+        if (topHunter != null && topHunter.getDemonsKilled() > 0)
+            lines.add("  🔥 魔族ハンター: " + nameOf(topHunter) + " (" + topHunter.getDemonsKilled() + "体)");
+        if (topAssassin != null && topAssassin.getAssassinationsCount() > 0)
+            lines.add("  😈 最多暗殺: " + nameOf(topAssassin) + " (" + topAssassin.getAssassinationsCount() + "回)");
+
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            for (String line : lines) p.sendMessage(Component.text(line, NamedTextColor.YELLOW));
+        }
+    }
+
+    private String nameOf(PlayerData d) {
+        if (d.getNickname() != null) return d.getNickname();
+        Player p = Bukkit.getPlayer(d.getUuid());
+        return p != null ? p.getName() : "???";
+    }
 }

@@ -1,12 +1,16 @@
 package com.example.isekaijinro.economy;
 
+import com.example.isekaijinro.item.ArtifactManager;
+import com.example.isekaijinro.item.LegendaryWeaponManager;
 import com.example.isekaijinro.player.PlayerData;
 import com.example.isekaijinro.player.PlayerManager;
 import com.example.isekaijinro.quest.QuestRegistry;
+import com.example.isekaijinro.util.ItemKeyUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
+import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Villager;
@@ -15,7 +19,19 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.PotionMeta;
+import org.bukkit.potion.PotionType;
 
+import java.util.List;
+import java.util.Random;
+
+/**
+ * ギルド鑑定士：
+ * 1) クエストやMOBから手に入る「未鑑定の秘宝（銅/銀/金）」をガチャ鑑定！
+ * 2) バニラ素材の換金買取
+ * 3) 大切な専用アイテム・装備・依頼書等の誤売却を完全防止
+ */
 public class GuildAppraiserManager implements Listener {
     private final PlayerManager playerManager;
 
@@ -23,81 +39,197 @@ public class GuildAppraiserManager implements Listener {
         this.playerManager = playerManager;
     }
 
+    public static ItemStack createUnidentifiedLoot(String tier) {
+        Material mat;
+        String name;
+        NamedTextColor color;
+        String keyId;
+        switch (tier.toUpperCase()) {
+            case "GOLD" -> {
+                mat = Material.NETHER_STAR;
+                name = "✨ 未鑑定の古代秘宝（金）";
+                color = NamedTextColor.GOLD;
+                keyId = ItemKeyUtil.UNIDENTIFIED_GOLD;
+            }
+            case "SILVER" -> {
+                mat = Material.ECHO_SHARD;
+                name = "💎 未鑑定の魔物秘宝（銀）";
+                color = NamedTextColor.AQUA;
+                keyId = ItemKeyUtil.UNIDENTIFIED_SILVER;
+            }
+            default -> {
+                mat = Material.RAW_GOLD;
+                name = "📦 未鑑定の魔物素材（銅）";
+                color = NamedTextColor.YELLOW;
+                keyId = ItemKeyUtil.UNIDENTIFIED_BRONZE;
+            }
+        }
+        ItemStack item = new ItemStack(mat);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.displayName(Component.text(name, color));
+            meta.lore(List.of(
+                    Component.text("ギルド鑑定士に渡すと中身を鑑定できる！", NamedTextColor.GRAY),
+                    Component.text("エメラルド・魔石・特殊品・伝説武器のチャンス！", NamedTextColor.LIGHT_PURPLE)
+            ));
+            item.setItemMeta(meta);
+        }
+        return ItemKeyUtil.tag(item, keyId);
+    }
+
     @EventHandler
     public void onEntityInteract(PlayerInteractEntityEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) return;
+        if (!(event.getRightClicked() instanceof Villager villager) || villager.customName() == null) return;
 
-        if (event.getRightClicked() instanceof Villager villager && villager.customName() != null) {
-            String name = PlainTextComponentSerializer.plainText().serialize(villager.customName());
+        String name = PlainTextComponentSerializer.plainText().serialize(villager.customName());
+        if (!name.equals("ギルド鑑定士")) return;
 
-            if (name.equals("ギルド鑑定士")) {
-                event.setCancelled(true);
-                Player player = event.getPlayer();
-                PlayerData data = playerManager.getPlayerData(player.getUniqueId());
-                if (data == null) return;
+        event.setCancelled(true);
+        Player player = event.getPlayer();
+        PlayerData data = playerManager.getPlayerData(player.getUniqueId());
+        if (data == null) {
+            playerManager.addPlayer(player);
+            data = playerManager.getPlayerData(player.getUniqueId());
+        }
 
-                ItemStack item = player.getInventory().getItemInMainHand();
+        ItemStack item = player.getInventory().getItemInMainHand();
+        if (item.getType() == Material.AIR) {
+            player.sendMessage(Component.text("ギルド鑑定士: 「売りたい素材や『未鑑定の秘宝』を右手に持って話しかけてください！」", NamedTextColor.GRAY));
+            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
+            return;
+        }
 
-                if (item == null || item.getType() == Material.AIR) {
-                    player.sendMessage(Component.text("ギルド鑑定士: 「売りたいアイテムを右手に持って話しかけてください！」", NamedTextColor.GRAY));
-                    player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
-                    return;
-                }
+        // 1. 未鑑定秘宝のガチャ鑑定
+        if (ItemKeyUtil.isUnidentifiedLoot(item)) {
+            appraiseLootGacha(player, data, item);
+            return;
+        }
 
-                // ── 納品アイテムの余剰売却（1個あたり納品報酬の半額） ──
-                if (item.hasItemMeta() && item.getItemMeta().hasDisplayName()) {
-                    String displayName = PlainTextComponentSerializer.plainText().serialize(item.getItemMeta().displayName());
-                    QuestRegistry.QuestData dq = QuestRegistry.getDeliveryQuestByItemName(displayName);
-                    if (dq != null) {
-                        int perUnit = Math.max(10, (dq.rewardEmeralds / dq.requiredAmount) / 2);
-                        int total = perUnit * item.getAmount();
-                        data.addEmeralds(total);
-                        player.getInventory().setItemInMainHand(null);
-                        player.sendMessage(Component.text("ギルド鑑定士: 「" + displayName + " " + item.getAmount() + "個を計 " + total + "E で買い取りました！」", NamedTextColor.AQUA));
-                        player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_CELEBRATE, 1.0f, 1.0f);
-                        return;
-                    }
-                }
+        // 2. 保護対象アイテム（コンパス・魔導書・伝説武器・特殊アイテム・採取クエスト専用品・依頼書等）は売却禁止
+        if (ItemKeyUtil.isProtectedItem(item)) {
+            player.sendMessage(Component.text("ギルド鑑定士: 「その大切な装備や特殊品は買い取れません！」", NamedTextColor.RED));
+            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
+            return;
+        }
 
-                int amount = item.getAmount();
-                int price = 10;
-
-                switch (item.getType()) {
-                    case NETHER_STAR: price = 50000; break;
-                    case DRAGON_BREATH: price = 40000; break;
-                    case ENCHANTED_GOLDEN_APPLE: price = 60000; break;
-                    case DIAMOND: price = 5000; break;
-                    case NETHERITE_INGOT: price = 10000; break;
-                    case TOTEM_OF_UNDYING: price = 15000; break;
-                    case BOOK: price = 3000; break;
-                    case GHAST_TEAR: price = 2000; break;
-                    case ECHO_SHARD: price = 1500; break;
-                    case MAGMA_CREAM: price = 800; break;
-                    case PHANTOM_MEMBRANE: price = 500; break;
-                    case BLAZE_ROD: price = 800; break;
-                    case GOLD_INGOT: price = 500; break;
-                    case IRON_INGOT: price = 300; break;
-                    case SLIME_BALL: price = 150; break;
-                    case SPIDER_EYE: price = 100; break;
-                    case ROTTEN_FLESH: price = 50; break;
-                    case BONE: price = 50; break;
-                    case STRING: price = 50; break;
-                    case GUNPOWDER: price = 100; break;
-                    case LEATHER: price = 80; break;
-                    case WHEAT: case SWEET_BERRIES: case KELP: case SUGAR_CANE: price = 30; break;
-                    default:
-                        price = 10;
-                        break;
-                }
-
-                int totalEarned = price * amount;
-                data.addEmeralds(totalEarned);
-
+        // 3. 通常の余剰素材売却
+        if (item.hasItemMeta() && item.getItemMeta().hasDisplayName()) {
+            String displayName = PlainTextComponentSerializer.plainText().serialize(item.getItemMeta().displayName());
+            QuestRegistry.QuestData dq = QuestRegistry.getDeliveryQuestByItemName(displayName);
+            if (dq != null) {
+                int perUnit = Math.max(10, (dq.rewardEmeralds / dq.requiredAmount) / 2);
+                int total = perUnit * item.getAmount();
+                data.addEmeralds(total);
                 player.getInventory().setItemInMainHand(null);
-
-                player.sendMessage(Component.text("ギルド鑑定士: 「そのアイテム(" + amount + "個)、たしかに買い取りました！ 計 " + totalEarned + "E です。」", NamedTextColor.AQUA));
+                player.sendMessage(Component.text("ギルド鑑定士: 「" + displayName + " を計 " + total + "E で買い取りました！」", NamedTextColor.AQUA));
                 player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_CELEBRATE, 1.0f, 1.0f);
+                return;
             }
         }
+
+        int amount = item.getAmount();
+        int price = switch (item.getType()) {
+            case NETHER_STAR -> 5000;
+            case DRAGON_BREATH -> 4000;
+            case ENCHANTED_GOLDEN_APPLE -> 6000;
+            case DIAMOND -> 1200;
+            case NETHERITE_INGOT -> 3000;
+            case TOTEM_OF_UNDYING -> 3500;
+            case GHAST_TEAR -> 800;
+            case ECHO_SHARD -> 600;
+            case MAGMA_CREAM, BLAZE_ROD -> 400;
+            case PHANTOM_MEMBRANE, GOLD_INGOT -> 250;
+            case IRON_INGOT -> 150;
+            case SLIME_BALL, SPIDER_EYE, GUNPOWDER -> 80;
+            case ROTTEN_FLESH, BONE, STRING, LEATHER -> 40;
+            default -> 15;
+        };
+
+        int totalEarned = price * amount;
+        data.addEmeralds(totalEarned);
+        player.getInventory().setItemInMainHand(null);
+        player.sendMessage(Component.text("ギルド鑑定士: 「素材 " + amount + "個 を計 " + totalEarned + "E で買い取りました！」", NamedTextColor.AQUA));
+        player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_CELEBRATE, 1.0f, 1.0f);
+    }
+
+    private void appraiseLootGacha(Player player, PlayerData data, ItemStack item) {
+        String id = ItemKeyUtil.getId(item);
+        item.setAmount(item.getAmount() - 1);
+
+        Random rng = new Random();
+        int roll = rng.nextInt(100);
+        villagerBurst(player);
+
+        if (ItemKeyUtil.UNIDENTIFIED_GOLD.equals(id)) {
+            if (roll < 18) {
+                ItemStack leg = LegendaryWeaponManager.createRandomLegendary();
+                player.getInventory().addItem(leg);
+                player.sendMessage(Component.text("🌟 【大当たり！】古代秘宝から伝説武器を引き当てた！！", NamedTextColor.GOLD));
+                player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1.2f);
+            } else if (roll < 50) {
+                ItemStack art = ArtifactManager.getRandomArtifact();
+                player.getInventory().addItem(art);
+                player.getInventory().addItem(ShopManager.createMagicStone(2));
+                player.sendMessage(Component.text("✨ 【鑑定成功】特殊アイテム ＋ 魔石×2 を獲得！", NamedTextColor.LIGHT_PURPLE));
+            } else {
+                int eme = 4000 + rng.nextInt(4001);
+                data.addEmeralds(eme);
+                player.getInventory().addItem(ShopManager.createMagicStone(2));
+                player.sendMessage(Component.text("💰 【鑑定成功】" + eme + "E ＋ 魔石×2 を獲得！", NamedTextColor.AQUA));
+            }
+            return;
+        }
+
+        if (ItemKeyUtil.UNIDENTIFIED_SILVER.equals(id)) {
+            if (roll < 6) {
+                ItemStack leg = LegendaryWeaponManager.createRandomLegendary();
+                player.getInventory().addItem(leg);
+                player.sendMessage(Component.text("🌟 【超幸運！】銀の秘宝から伝説武器を引き当てた！！", NamedTextColor.GOLD));
+                player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1.2f);
+            } else if (roll < 35) {
+                player.getInventory().addItem(ArtifactManager.getRandomArtifact());
+                player.sendMessage(Component.text("✨ 【鑑定成功】特殊アイテムを獲得！", NamedTextColor.LIGHT_PURPLE));
+            } else if (roll < 70) {
+                int eme = 1800 + rng.nextInt(1701);
+                data.addEmeralds(eme);
+                player.getInventory().addItem(ShopManager.createMagicStone(1));
+                player.sendMessage(Component.text("💎 【鑑定成功】" + eme + "E ＋ 魔石×1 を獲得！", NamedTextColor.AQUA));
+            } else {
+                data.addEmeralds(2500);
+                player.getInventory().addItem(new ItemStack(Material.ENDER_PEARL, 2));
+                player.sendMessage(Component.text("💎 【鑑定成功】2500E ＋ エンダーパール×2 を獲得！", NamedTextColor.GREEN));
+            }
+            return;
+        }
+
+        // BRONZE
+        if (roll < 25) {
+            player.getInventory().addItem(ShopManager.createMagicStone(1));
+            data.addEmeralds(600);
+            player.sendMessage(Component.text("📦 【鑑定成功】600E ＋ 魔石×1 を獲得！", NamedTextColor.LIGHT_PURPLE));
+        } else if (roll < 45) {
+            ItemStack pot = new ItemStack(Material.POTION);
+            if (pot.getItemMeta() instanceof PotionMeta pm) {
+                pm.setBasePotionType(PotionType.STRONG_HEALING);
+                pm.displayName(Component.text("回復ポーション", NamedTextColor.LIGHT_PURPLE));
+                pot.setItemMeta(pm);
+            }
+            player.getInventory().addItem(pot);
+            data.addEmeralds(500);
+            player.sendMessage(Component.text("📦 【鑑定成功】500E ＋ 回復ポーションを獲得！", NamedTextColor.GREEN));
+        } else if (roll < 58) {
+            player.getInventory().addItem(ArtifactManager.createFlare());
+            player.sendMessage(Component.text("📦 【鑑定成功】🔦 発光フレアを獲得！", NamedTextColor.YELLOW));
+        } else {
+            int eme = 600 + rng.nextInt(701);
+            data.addEmeralds(eme);
+            player.sendMessage(Component.text("📦 【鑑定成功】" + eme + "E を獲得！", NamedTextColor.AQUA));
+        }
+    }
+
+    private void villagerBurst(Player player) {
+        player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_CELEBRATE, 1.0f, 1.2f);
+        player.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, player.getLocation().add(0, 1.2, 0), 20, 0.5, 0.5, 0.5, 0);
     }
 }

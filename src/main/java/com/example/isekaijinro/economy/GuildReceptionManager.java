@@ -1,10 +1,6 @@
 package com.example.isekaijinro.economy;
 
-import com.example.isekaijinro.player.PlayerData;
-import com.example.isekaijinro.player.PlayerManager;
-import com.example.isekaijinro.quest.QuestManager;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
+import com.example.isekaijinro.IsekaiJinroPlugin;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
@@ -13,15 +9,15 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.EquipmentSlot;
-import org.bukkit.inventory.ItemStack;
 
+/**
+ * ギルド係員NPC：右クリックで「54枠クエスト掲示板GUI（クエスト受注・ランク昇格・出撃台帳）」を開く。
+ */
 public class GuildReceptionManager implements Listener {
-    private final PlayerManager playerManager;
-    private final QuestManager questManager;
+    private final IsekaiJinroPlugin plugin;
 
-    public GuildReceptionManager(PlayerManager playerManager, QuestManager questManager) {
-        this.playerManager = playerManager;
-        this.questManager = questManager;
+    public GuildReceptionManager(IsekaiJinroPlugin plugin) {
+        this.plugin = plugin;
     }
 
     @EventHandler
@@ -34,31 +30,9 @@ public class GuildReceptionManager implements Listener {
 
         event.setCancelled(true);
         Player player = event.getPlayer();
-        ItemStack held = player.getInventory().getItemInMainHand();
-
-        // 依頼書を持っている → クエスト受注処理
-        if (questManager.isQuestPaper(held)) {
-            questManager.acceptQuestAtReception(player, held);
-            return;
-        }
-
-        // 依頼書なし → 従来のランクアップ処理
-        PlayerData data = playerManager.getPlayerData(player.getUniqueId());
-        if (data == null) return;
-
-        if (data.getRank().equals("A")) {
-            player.sendMessage(Component.text("ギルド係員: 「あなたはすでに最高ランクの冒険者です！」", NamedTextColor.YELLOW));
-            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
-            return;
-        }
-
-        if (data.getContributionPoints() >= data.getTargetPoints()) {
-            data.promoteRank();
-            player.sendMessage(Component.text("🎉 ギルド係員: 「おめでとうございます！冒険者ランクが【" + data.getRank() + "】に昇格しました！」", NamedTextColor.GOLD));
-            player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
-        } else {
-            player.sendMessage(Component.text("ギルド係員: 「貢献度ポイントが足りませんね。クエストをこなしてきてください！（現在: " + data.getContributionPoints() + " / 必要: " + data.getTargetPoints() + " pt）」", NamedTextColor.RED));
-            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.2f);
+        if (plugin.getQuestBoardGUI() != null) {
+            plugin.getQuestBoardGUI().open(player);
         }
     }
 }

@@ -9,29 +9,46 @@ public class PlayerData {
     private Role role;
     private int emeralds;
     private boolean isAlive;
+    private boolean participating;
     private Location roomLocation;
     private String discordId;
 
     private String nickname;
     private String rank;
     private int contributionPoints;
+    private long lastLobbyReturnTime;
+
+    // 試合MVP用戦績
+    private int questsCompleted;
+    private double totalDamageDealt;
+    private int totalEmeraldsEarned;
+    private int demonsKilled;
+    private int assassinationsCount;
 
     public PlayerData(UUID uuid) {
         this.uuid = uuid;
+        this.role = Role.ADVENTURER;
         this.emeralds = 0;
         this.isAlive = true;
+        this.participating = false;
         this.rank = "E";
         this.contributionPoints = 0;
+        this.lastLobbyReturnTime = 0L;
     }
 
     public UUID getUuid() { return uuid; }
     public Role getRole() { return role; }
     public void setRole(Role role) { this.role = role; }
     public int getEmeralds() { return emeralds; }
-    public void addEmeralds(int amount) { this.emeralds += amount; }
+    public void addEmeralds(int amount) {
+        this.emeralds = Math.max(0, this.emeralds + amount);
+        if (amount > 0) this.totalEmeraldsEarned += amount;
+    }
     public void removeEmeralds(int amount) { this.emeralds = Math.max(0, this.emeralds - amount); }
     public boolean isAlive() { return isAlive; }
     public void setAlive(boolean alive) { isAlive = alive; }
+    public boolean isParticipating() { return participating; }
+    public void setParticipating(boolean participating) { this.participating = participating; }
     public Location getRoomLocation() { return roomLocation; }
     public void setRoomLocation(Location roomLocation) { this.roomLocation = roomLocation; }
     public String getDiscordId() { return discordId; }
@@ -46,31 +63,48 @@ public class PlayerData {
     public int getContributionPoints() { return contributionPoints; }
     public void addPoints(int amount) { this.contributionPoints = Math.max(0, this.contributionPoints + amount); }
 
+    public long getLastLobbyReturnTime() { return lastLobbyReturnTime; }
+    public void setLastLobbyReturnTime(long lastLobbyReturnTime) { this.lastLobbyReturnTime = lastLobbyReturnTime; }
 
-    // 次のランクに上がるために必要なポイント
-    public int getTargetPoints() {
-        switch (rank) {
-            case "E": return 100;
-            case "D": return 200;
-            case "C": return 500;
-            case "B": return 1000;
-            case "A": return 9999; // AはMAXとする
-            default: return 100;
-        }
+    public int getQuestsCompleted() { return questsCompleted; }
+    public void addQuestCompleted() { this.questsCompleted++; }
+    public double getTotalDamageDealt() { return totalDamageDealt; }
+    public void addDamageDealt(double dmg) { if (dmg > 0) this.totalDamageDealt += dmg; }
+    public int getTotalEmeraldsEarned() { return totalEmeraldsEarned; }
+    public int getDemonsKilled() { return demonsKilled; }
+    public void addDemonKilled() { this.demonsKilled++; }
+    public int getAssassinationsCount() { return assassinationsCount; }
+    public void addAssassination() { this.assassinationsCount++; }
+
+    public void resetMatchStats() {
+        this.questsCompleted = 0;
+        this.totalDamageDealt = 0.0;
+        this.totalEmeraldsEarned = 0;
+        this.demonsKilled = 0;
+        this.assassinationsCount = 0;
     }
 
-    // ランクアップ処理（貯めたポイントを消費して次のランクへ！）
+    public int getTargetPoints() {
+        return switch (rank) {
+            case "E" -> 80;
+            case "D" -> 160;
+            case "C" -> 320;
+            case "B" -> 600;
+            case "A" -> 9999;
+            default -> 80;
+        };
+    }
+
     public void promoteRank() {
         int cost = getTargetPoints();
         if (this.contributionPoints >= cost) {
             this.contributionPoints -= cost;
         }
-
         switch (rank) {
-            case "E": rank = "D"; break;
-            case "D": rank = "C"; break;
-            case "C": rank = "B"; break;
-            case "B": rank = "A"; break;
+            case "E" -> rank = "D";
+            case "D" -> rank = "C";
+            case "C" -> rank = "B";
+            case "B" -> rank = "A";
         }
     }
 }

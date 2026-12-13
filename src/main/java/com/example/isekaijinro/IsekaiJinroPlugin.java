@@ -1,9 +1,15 @@
 package com.example.isekaijinro;
 
 import com.example.isekaijinro.combat.DeathManager;
+import com.example.isekaijinro.comm.CommunicationManager;
+import com.example.isekaijinro.comm.SpectatorCompassManager;
+import com.example.isekaijinro.core.DemonLordRaidManager;
 import com.example.isekaijinro.core.GameManager;
+import com.example.isekaijinro.core.InvestigationLedger;
+import com.example.isekaijinro.core.PlayerSessionListener;
 import com.example.isekaijinro.core.RoomManager;
 import com.example.isekaijinro.core.ScoreboardManager;
+import com.example.isekaijinro.core.WorldInvasionManager;
 import com.example.isekaijinro.economy.GuildAppraiserManager;
 import com.example.isekaijinro.economy.GuildReceptionManager;
 import com.example.isekaijinro.economy.MoneyTransferListener;
@@ -14,11 +20,18 @@ import com.example.isekaijinro.gui.OpMenuManager;
 import com.example.isekaijinro.item.ArtifactManager;
 import com.example.isekaijinro.item.LegendaryWeaponManager;
 import com.example.isekaijinro.magic.MagicManager;
+import com.example.isekaijinro.mob.MobAppearanceManager;
 import com.example.isekaijinro.player.PlayerData;
 import com.example.isekaijinro.player.PlayerManager;
+import com.example.isekaijinro.quest.QuestBoardGUI;
 import com.example.isekaijinro.quest.QuestManager;
 import com.example.isekaijinro.quest.QuestRegistry;
+import com.example.isekaijinro.role.DarkMarketManager;
 import com.example.isekaijinro.role.DemonActionManager;
+import com.example.isekaijinro.role.MadmanActionManager;
+import com.example.isekaijinro.util.ItemKeyUtil;
+import com.example.isekaijinro.world.ArenaBuilder;
+import com.example.isekaijinro.world.ArenaType;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
@@ -30,61 +43,121 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public class IsekaiJinroPlugin extends JavaPlugin {
 
+    private ArenaBuilder arenaBuilder;
     private PlayerManager playerManager;
+    private CommunicationManager communicationManager;
+    private SpectatorCompassManager spectatorCompassManager;
     private GameManager gameManager;
-    private RoomManager roomManager;
+    private MobAppearanceManager mobAppearanceManager;
     private QuestManager questManager;
+    private QuestBoardGUI questBoardGUI;
+    private RoomManager roomManager;
+    private DeathManager deathManager;
+    private DemonActionManager demonActionManager;
+    private DarkMarketManager darkMarketManager;
+    private DemonLordRaidManager demonLordRaidManager;
+    private WorldInvasionManager worldInvasionManager;
+    private PlayerSessionListener playerSessionListener;
+    private InvestigationLedger investigationLedger;
     private OpMenuManager opMenuManager;
 
     @Override
     public void onEnable() {
         if (!getDataFolder().exists()) getDataFolder().mkdirs();
+        ItemKeyUtil.init(this);
 
-        // マネージャ初期化（順序重要）
-        playerManager = new PlayerManager();
-        gameManager   = new GameManager(this, playerManager);
-        questManager  = new QuestManager(this, gameManager, playerManager);
-        roomManager   = new RoomManager(this, playerManager, gameManager);
-        opMenuManager = new OpMenuManager(this, gameManager, playerManager);
+        // マネージャ初期化（依存順序）
+        arenaBuilder            = new ArenaBuilder(this);
+        playerManager           = new PlayerManager();
+        communicationManager    = new CommunicationManager(this, playerManager);
+        spectatorCompassManager = new SpectatorCompassManager(playerManager);
+        gameManager             = new GameManager(this, playerManager);
+        mobAppearanceManager    = new MobAppearanceManager(this, playerManager);
+        questManager            = new QuestManager(this, gameManager, playerManager, arenaBuilder);
+        questBoardGUI           = new QuestBoardGUI(this, gameManager, questManager);
+        roomManager             = new RoomManager(this, playerManager, gameManager);
+        deathManager            = new DeathManager(this, playerManager, gameManager, arenaBuilder, communicationManager);
+        demonActionManager      = new DemonActionManager(this, gameManager, playerManager, deathManager, arenaBuilder);
+        darkMarketManager       = new DarkMarketManager(this, playerManager, demonActionManager, communicationManager, arenaBuilder);
+        demonLordRaidManager    = new DemonLordRaidManager(this, gameManager, playerManager, arenaBuilder);
+        worldInvasionManager    = new WorldInvasionManager(this, gameManager, playerManager, arenaBuilder);
+        playerSessionListener   = new PlayerSessionListener(this, gameManager, playerManager);
+        investigationLedger     = new InvestigationLedger(this, playerManager);
+        opMenuManager           = new OpMenuManager(this, gameManager, playerManager);
 
         new ScoreboardManager(this, playerManager);
 
         // リスナー登録
-        getServer().getPluginManager().registerEvents(roomManager, this);
-        getServer().getPluginManager().registerEvents(questManager, this);
-        getServer().getPluginManager().registerEvents(opMenuManager, this);
-        getServer().getPluginManager().registerEvents(new DeathManager(playerManager, gameManager), this);
-        getServer().getPluginManager().registerEvents(new MagicManager(), this);
-        getServer().getPluginManager().registerEvents(new ArtifactManager(this, playerManager), this);
-        getServer().getPluginManager().registerEvents(new LegendaryWeaponManager(this), this);
-        getServer().getPluginManager().registerEvents(new DemonActionManager(), this);
-        getServer().getPluginManager().registerEvents(new ShopManager(playerManager), this);
-        getServer().getPluginManager().registerEvents(new GuildReceptionManager(playerManager, questManager), this);
-        getServer().getPluginManager().registerEvents(new GuildAppraiserManager(playerManager), this);
-        getServer().getPluginManager().registerEvents(new MoneyTransferListener(playerManager), this);
-        getServer().getPluginManager().registerEvents(new GuiListener(gameManager), this);
+        var pm = getServer().getPluginManager();
+        pm.registerEvents(roomManager, this);
+        pm.registerEvents(questManager, this);
+        pm.registerEvents(questManager.getGimmickEngine(), this);
+        pm.registerEvents(questBoardGUI, this);
+        pm.registerEvents(opMenuManager, this);
+        pm.registerEvents(deathManager, this);
+        pm.registerEvents(communicationManager, this);
+        pm.registerEvents(spectatorCompassManager, this);
+        pm.registerEvents(demonLordRaidManager, this);
+        pm.registerEvents(worldInvasionManager, this);
+        pm.registerEvents(playerSessionListener, this);
+        pm.registerEvents(investigationLedger, this);
+        pm.registerEvents(mobAppearanceManager, this);
+        pm.registerEvents(demonActionManager, this);
+        pm.registerEvents(darkMarketManager, this);
+        pm.registerEvents(new MagicManager(this, arenaBuilder), this);
+        pm.registerEvents(new ArtifactManager(this, playerManager, communicationManager), this);
+        pm.registerEvents(new LegendaryWeaponManager(this, arenaBuilder), this);
+        pm.registerEvents(new MadmanActionManager(gameManager, deathManager, arenaBuilder), this);
+        pm.registerEvents(new ShopManager(playerManager), this);
+        pm.registerEvents(new GuildReceptionManager(this), this);
+        pm.registerEvents(new GuildAppraiserManager(playerManager), this);
+        pm.registerEvents(new MoneyTransferListener(playerManager), this);
+        pm.registerEvents(new GuiListener(gameManager), this);
 
         // コマンド登録
-        String[] commands = {"gameconfig", "returnroom", "eco", "book", "nicename",
-            "spawnshop", "point", "spawnreception", "dropitem", "gamestop",
-            "setstage", "artifact", "spawnappraiser", "opmenu", "debugquest", "qwand"};
+        String[] commands = {
+                "gameconfig", "returnroom", "eco", "book", "nicename",
+                "spawnshop", "point", "spawnreception", "dropitem", "gamestop",
+                "setstage", "artifact", "spawnappraiser", "opmenu", "debugquest", "qwand",
+                "setupworld", "setlobby", "setarena", "signal", "shareinfo", "raidboss", "madmanitem",
+                "quests", "darkmarket", "spectate", "triggerinvasion", "joininvasion", "ledger"
+        };
         for (String c : commands) {
             if (getCommand(c) != null) getCommand(c).setExecutor(this::onAnyCommand);
         }
 
-        getLogger().info("異世界冒険者×人狼 プラグインが有効になりました！");
+        getLogger().info("異世界冒険者×人狼 v2.2.0 プラグインが有効になりました！");
     }
 
     @Override
     public void onDisable() {
         if (questManager != null) questManager.resetAllQuests();
+        if (demonLordRaidManager != null) demonLordRaidManager.cleanup();
+        if (deathManager != null) deathManager.clearAllBarrels();
+        if (communicationManager != null) communicationManager.cleanup();
+        if (mobAppearanceManager != null) mobAppearanceManager.cleanup();
+        if (worldInvasionManager != null) worldInvasionManager.cleanup();
+        if (playerSessionListener != null) playerSessionListener.cleanup();
+        if (investigationLedger != null) investigationLedger.shutdown();
         getLogger().info("異世界冒険者×人狼 プラグインが無効になりました。");
     }
 
-    public PlayerManager getPlayerManager() { return playerManager; }
-    public GameManager getGameManager()     { return gameManager; }
-    public RoomManager getRoomManager()      { return roomManager; }
-    public QuestManager getQuestManager()    { return questManager; }
+    public ArenaBuilder getArenaBuilder()                   { return arenaBuilder; }
+    public PlayerManager getPlayerManager()                 { return playerManager; }
+    public CommunicationManager getCommunicationManager()   { return communicationManager; }
+    public SpectatorCompassManager getSpectatorCompassManager() { return spectatorCompassManager; }
+    public GameManager getGameManager()                     { return gameManager; }
+    public MobAppearanceManager getMobAppearanceManager()   { return mobAppearanceManager; }
+    public RoomManager getRoomManager()                     { return roomManager; }
+    public QuestManager getQuestManager()                   { return questManager; }
+    public QuestBoardGUI getQuestBoardGUI()                 { return questBoardGUI; }
+    public DeathManager getDeathManager()                   { return deathManager; }
+    public DemonActionManager getDemonActionManager()       { return demonActionManager; }
+    public DarkMarketManager getDarkMarketManager()         { return darkMarketManager; }
+    public DemonLordRaidManager getDemonLordRaidManager()   { return demonLordRaidManager; }
+    public WorldInvasionManager getWorldInvasionManager()   { return worldInvasionManager; }
+    public PlayerSessionListener getPlayerSessionListener() { return playerSessionListener; }
+    public InvestigationLedger getInvestigationLedger()     { return investigationLedger; }
 
     private boolean onAnyCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
@@ -94,6 +167,58 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         String cmd = command.getName().toLowerCase();
 
         switch (cmd) {
+            case "setupworld" -> {
+                if (!player.isOp()) return true;
+                player.sendMessage(Component.text("🏗 ギルド広場と5種の共通アリーナを自動建築中...", NamedTextColor.YELLOW));
+                arenaBuilder.setupFullWorld(player);
+                questManager.refreshAllQuests(1, "E", false);
+                player.sendMessage(Component.text("✅ ワールド構築が完了しました！/gameconfig でゲームを開始できます！", NamedTextColor.GREEN));
+            }
+            case "setlobby" -> {
+                if (!player.isOp()) return true;
+                arenaBuilder.setCustomLobby(player.getLocation());
+                player.sendMessage(Component.text("✅ ギルド広場(ロビー)座標を現在地へ更新しました。", NamedTextColor.GREEN));
+            }
+            case "setarena" -> {
+                if (!player.isOp()) return true;
+                if (args.length < 1) {
+                    player.sendMessage(Component.text("使い方: /setarena <MEADOW_RUINS|DARK_DUNGEON|VOLCANO_FORTRESS|FORBIDDEN_ALTAR|DEMON_LORD_THRONE>", NamedTextColor.RED));
+                    return true;
+                }
+                ArenaType type = ArenaType.fromInput(args[0]);
+                if (type == null || type == ArenaType.GUILD_LOBBY) {
+                    player.sendMessage(Component.text("アリーナ種別が不正です。", NamedTextColor.RED));
+                    return true;
+                }
+                arenaBuilder.setCustomArena(type, player.getLocation());
+                player.sendMessage(Component.text("✅ アリーナ「" + type.getDisplayName() + "」の座標を現在地へ更新しました。", NamedTextColor.GREEN));
+            }
+            case "quests" -> questBoardGUI.open(player);
+            case "ledger" -> investigationLedger.openLedgerGUI(player);
+            case "darkmarket" -> darkMarketManager.openDarkMarket(player);
+            case "spectate" -> spectatorCompassManager.openMenu(player);
+            case "triggerinvasion" -> {
+                if (!player.isOp()) return true;
+                worldInvasionManager.triggerInvasion();
+            }
+            case "joininvasion" -> worldInvasionManager.joinInvasion(player);
+            case "signal" -> communicationManager.openMainMenu(player);
+            case "shareinfo" -> {
+                if (args.length < 1) return true;
+                communicationManager.handleShareCommand(player, args[0]);
+            }
+            case "raidboss" -> {
+                if (!player.isOp()) return true;
+                demonLordRaidManager.startRaid();
+            }
+            case "madmanitem" -> {
+                if (!player.isOp()) return true;
+                player.getInventory().addItem(
+                        MadmanActionManager.createSmokeBomb(),
+                        MadmanActionManager.createFakeBarrel(),
+                        MadmanActionManager.createSnareTrap());
+                player.sendMessage(Component.text("🃏 狂人用の妨害アイテム3種を入手しました。", NamedTextColor.GOLD));
+            }
             case "gameconfig" -> {
                 if (!player.isOp()) return true;
                 HostConfigGUI.open(player, gameManager);
@@ -105,10 +230,9 @@ public class IsekaiJinroPlugin extends JavaPlugin {
             case "gamestop" -> {
                 if (!player.isOp()) return true;
                 gameManager.stopGame();
-                questManager.resetAllQuests();
                 player.sendMessage(Component.text("ゲームを強制終了しました。", NamedTextColor.RED));
             }
-            case "returnroom" -> roomManager.teleportToRoom(player);
+            case "returnroom" -> roomManager.teleportToLobby(player, false);
             case "eco" -> {
                 if (!player.isOp()) return true;
                 PlayerData d = playerManager.getPlayerData(player.getUniqueId());

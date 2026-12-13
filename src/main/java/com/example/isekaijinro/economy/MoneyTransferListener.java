@@ -4,16 +4,18 @@ import com.example.isekaijinro.player.PlayerData;
 import com.example.isekaijinro.player.PlayerManager;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 
 public class MoneyTransferListener implements Listener {
     private final PlayerManager playerManager;
-    private final int TRANSFER_AMOUNT = 1000;
+    private static final int TRANSFER_AMOUNT = 1000;
 
     public MoneyTransferListener(PlayerManager playerManager) {
         this.playerManager = playerManager;
@@ -26,6 +28,10 @@ public class MoneyTransferListener implements Listener {
 
         Player sender = event.getPlayer();
         if (!sender.isSneaking()) return;
+
+        // 占い巻物・合図コンパス・魔導書等との競合を防ぐため、素手時のみ送金を発動
+        ItemStack held = sender.getInventory().getItemInMainHand();
+        if (held.getType() != Material.AIR) return;
 
         PlayerData senderData = playerManager.getPlayerData(sender.getUniqueId());
         PlayerData targetData = playerManager.getPlayerData(target.getUniqueId());
@@ -50,7 +56,10 @@ public class MoneyTransferListener implements Listener {
         sender.playSound(sender.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f);
         target.playSound(target.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f);
 
-        sender.sendMessage(Component.text(target.getName() + " に " + TRANSFER_AMOUNT + "E をこっそり渡しました。(残り: " + senderData.getEmeralds() + "E)", NamedTextColor.GREEN));
-        target.sendMessage(Component.text(sender.getName() + " から " + TRANSFER_AMOUNT + "E をこっそり受け取りました！(所持: " + targetData.getEmeralds() + "E)", NamedTextColor.GOLD));
+        String targetName = targetData.getNickname() != null ? targetData.getNickname() : target.getName();
+        String senderName = senderData.getNickname() != null ? senderData.getNickname() : sender.getName();
+
+        sender.sendMessage(Component.text(targetName + " に " + TRANSFER_AMOUNT + "E をこっそり渡しました。(残り: " + senderData.getEmeralds() + "E)", NamedTextColor.GREEN));
+        target.sendMessage(Component.text(senderName + " から " + TRANSFER_AMOUNT + "E をこっそり受け取りました！(所持: " + targetData.getEmeralds() + "E)", NamedTextColor.GOLD));
     }
 }
