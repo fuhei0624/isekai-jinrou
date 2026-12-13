@@ -108,10 +108,7 @@ public class WorldInvasionManager implements Listener {
             invasionMobs.add(mob.getUniqueId());
         }
 
-        Component invite = Component.text("🚨 【突発イベント】 盗賊団が「" + areaName + "」を襲撃中！！ ", NamedTextColor.RED)
-                .append(Component.text("[⚔ 迎撃に参戦する]", NamedTextColor.GOLD)
-                        .clickEvent(ClickEvent.runCommand("/joininvasion"))
-                        .hoverEvent(HoverEvent.showText(Component.text("クリックして襲撃現場へワープ！"))));
+        Component invite = Component.text("🚨 【突発イベント】 盗賊団が「" + areaName + "」を襲撃中！！ 手元の『合図コンパス』から迎撃に参戦せよ！", NamedTextColor.RED);
 
         for (Player p : Bukkit.getOnlinePlayers()) {
             p.sendMessage(invite);

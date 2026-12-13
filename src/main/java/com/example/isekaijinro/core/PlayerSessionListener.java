@@ -8,7 +8,6 @@ import com.example.isekaijinro.player.PlayerManager;
 import com.example.isekaijinro.util.ItemKeyUtil;
 import com.example.isekaijinro.world.ArenaType;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
@@ -31,7 +30,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 視聴者参加型で必須となる「リログ復帰」および「途中参加者の確実な自動観戦化」「切断猶予60秒タイマー」を管理。
+ * 視聴者参加型で必須となる「リログ復帰」「途中参加者の確実な自動観戦化」「ロビー＆OPアイテム配布」「切断猶予60秒タイマー」を管理。
  */
 public class PlayerSessionListener implements Listener {
     private final IsekaiJinroPlugin plugin;
@@ -60,13 +59,15 @@ public class PlayerSessionListener implements Listener {
         if (state == GameState.WAITING) {
             if (pd != null && pd.isSpectatorPreferred()) {
                 applySpectatorWithRetry(player, false);
-                ensureHasItem(player, ItemKeyUtil.SPECTATOR_COMPASS, SpectatorCompassManager.createSpectatorCompass(), 0);
+                if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(player);
+                ensureHasItem(player, ItemKeyUtil.SPECTATOR_COMPASS, SpectatorCompassManager.createSpectatorCompass(), 1);
                 if (lobby != null) player.teleport(lobby);
-                player.sendMessage(Component.text("👁 観戦予約モード中です。（/spectate で参加モードへ切り替え）", NamedTextColor.GRAY));
+                player.sendMessage(Component.text("👁 観戦予約モード中です。手元の『参加者メニュー』から参加モードへ変更できます。", NamedTextColor.GRAY));
             } else {
                 player.setGameMode(GameMode.SURVIVAL);
+                if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(player);
                 if (lobby != null) player.teleport(lobby);
-                player.sendMessage(Component.text("⚔ 異世界冒険者×人狼 サーバーへようこそ！", NamedTextColor.AQUA));
+                player.sendMessage(Component.text("⚔ 異世界冒険者×人狼 サーバーへようこそ！手元の『参加者メニュー』で名前変更やルール確認ができます。", NamedTextColor.AQUA));
             }
             return;
         }
@@ -76,6 +77,7 @@ public class PlayerSessionListener implements Listener {
         if (pd != null && pd.isParticipating() && pd.isAlive() && !pd.isSpectatorPreferred()) {
             player.setGameMode(GameMode.SURVIVAL);
             ensureHasItem(player, ItemKeyUtil.SIGNAL_COMPASS, CommunicationManager.createSignalItem(), 8);
+            if (plugin.getOpMenuManager() != null) plugin.getOpMenuManager().giveOpItemIfOp(player);
             player.sendMessage(Component.text("🔄 試合に復帰しました！（現在の役職: " + pd.getRole().getDisplayName() + "）", NamedTextColor.GREEN));
             return;
         }
@@ -88,6 +90,7 @@ public class PlayerSessionListener implements Listener {
         player.getInventory().clear();
         player.setGameMode(GameMode.SPECTATOR);
         ensureHasItem(player, ItemKeyUtil.SPECTATOR_COMPASS, SpectatorCompassManager.createSpectatorCompass(), 0);
+        if (plugin.getOpMenuManager() != null) plugin.getOpMenuManager().giveOpItemIfOp(player);
 
         Location dest = lobby;
         if (state == GameState.RAID && plugin.getArenaBuilder() != null) {
@@ -98,12 +101,10 @@ public class PlayerSessionListener implements Listener {
 
         player.showTitle(Title.title(
                 Component.text("👁 観戦モード", NamedTextColor.AQUA),
-                Component.text("試合進行中のため観戦中です（/spectate で移動）", NamedTextColor.GRAY),
+                Component.text("試合進行中のため観戦中です（コンパスで移動）", NamedTextColor.GRAY),
                 Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(3), Duration.ofMillis(500))
         ));
-        player.sendMessage(Component.text("👁 試合進行中のため観戦モードになりました。", NamedTextColor.GRAY)
-                .append(Component.text(" [👁 生存者へワープ (/spectate)]", NamedTextColor.AQUA)
-                        .clickEvent(ClickEvent.runCommand("/spectate"))));
+        player.sendMessage(Component.text("👁 試合進行中のため観戦モードになりました。手元の『観戦ワープコンパス』で生存者のもとへ移動できます。", NamedTextColor.GRAY));
 
         applySpectatorWithRetry(player, true);
     }
@@ -119,12 +120,16 @@ public class PlayerSessionListener implements Listener {
                 if (onlyDuringActiveMatch) {
                     if (gameManager.getCurrentState() == GameState.WAITING) return;
                     if (data != null && data.isParticipating() && data.isAlive() && !data.isSpectatorPreferred()) return;
+                    online.setGameMode(GameMode.SPECTATOR);
+                    ensureHasItem(online, ItemKeyUtil.SPECTATOR_COMPASS, SpectatorCompassManager.createSpectatorCompass(), 0);
+                    if (plugin.getOpMenuManager() != null) plugin.getOpMenuManager().giveOpItemIfOp(online);
                 } else {
                     if (gameManager.getCurrentState() != GameState.WAITING) return;
                     if (data == null || !data.isSpectatorPreferred()) return;
+                    online.setGameMode(GameMode.SPECTATOR);
+                    if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(online);
+                    ensureHasItem(online, ItemKeyUtil.SPECTATOR_COMPASS, SpectatorCompassManager.createSpectatorCompass(), 1);
                 }
-                online.setGameMode(GameMode.SPECTATOR);
-                ensureHasItem(online, ItemKeyUtil.SPECTATOR_COMPASS, SpectatorCompassManager.createSpectatorCompass(), 0);
             }
         }.runTaskLater(plugin, 2L);
     }

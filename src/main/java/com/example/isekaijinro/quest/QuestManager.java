@@ -244,7 +244,7 @@ public class QuestManager implements Listener {
         if (pSpawn == null) {
             for (UUID id : targets) {
                 Player p = Bukkit.getPlayer(id);
-                if (p != null) p.sendMessage(Component.text("⚠ ステージが未設定です。OPが /setupworld を実行してください。", NamedTextColor.RED));
+                if (p != null) p.sendMessage(Component.text("⚠ ステージが未設定です。OPが『主催者メニュー』からワールド構築を実行してください。", NamedTextColor.RED));
             }
             aq.setInProgress(false);
             activeQuests.remove(signLoc);
@@ -539,7 +539,8 @@ public class QuestManager implements Listener {
         activeQuests.remove(signLoc);
 
         if (quest.getGaugeReward() > 0) {
-            gameManager.addGuildGauge(quest.getGaugeReward(), quest.getQuestName());
+            int scaledGauge = gameManager.computeScaledQuestGauge(quest.getGaugeReward(), Math.max(1, survivors.size()));
+            gameManager.addGuildGauge(scaledGauge, quest.getQuestName());
         }
     }
 

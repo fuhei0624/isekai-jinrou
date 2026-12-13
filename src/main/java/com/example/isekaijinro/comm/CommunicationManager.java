@@ -221,11 +221,18 @@ public class CommunicationManager implements Listener {
         inv.setItem(4, makeGuiItem(Material.GOLDEN_APPLE, NamedTextColor.LIGHT_PURPLE, "💊 回復ほしい！", "周囲に回復を要請"));
         inv.setItem(5, makeGuiItem(Material.NETHER_STAR, NamedTextColor.DARK_RED, "👑 魔王戦・集合！", "決戦への集合を呼びかけ"));
 
-        // 名指し推理シグナル＋出撃台帳 (中段)
+        // 名指し推理シグナル＋出撃台帳＋帰還・襲撃参戦 (中段)
         inv.setItem(10, makeGuiItem(Material.WITHER_SKELETON_SKULL, NamedTextColor.RED, "😈 [誰か] が怪しい / 魔族！", "プレイヤーを選んで警戒通知"));
         inv.setItem(11, makeGuiItem(Material.EMERALD, NamedTextColor.GREEN, "✨ [誰か] は白（冒険者）！", "プレイヤーを選んで白確を共有"));
         inv.setItem(12, makeGuiItem(Material.COMPASS, NamedTextColor.AQUA, "🤝 [誰か] と一緒にいた", "プレイヤーを選んでアリバイ共有"));
         inv.setItem(14, makeGuiItem(Material.WRITABLE_BOOK, NamedTextColor.AQUA, "📖 ギルド出撃台帳を見る", "誰がどのクエストへ行ったかのアリバイ履歴を確認"));
+        inv.setItem(15, makeGuiItem(Material.ENDER_PEARL, NamedTextColor.AQUA, "🏠 ギルド広場へ帰還する", "現在地から安全地帯のギルド広場へ帰還"));
+        boolean invasionActive = plugin.getWorldInvasionManager() != null && plugin.getWorldInvasionManager().isActive();
+        inv.setItem(16, makeGuiItem(
+                invasionActive ? Material.IRON_AXE : Material.GRAY_DYE,
+                invasionActive ? NamedTextColor.GOLD : NamedTextColor.GRAY,
+                "🚨 突発襲撃イベントへ迎撃参戦",
+                invasionActive ? "現在発生中！クリックで襲撃現場へワープ！" : "現在発生中の突発襲撃はありません"));
 
         // 頭上吹き出しエモート (下段)
         inv.setItem(18, makeGuiItem(Material.LIME_DYE, NamedTextColor.GREEN, "💬 👍 OK!", "頭上に3.5秒間吹き出し表示"));
@@ -322,6 +329,20 @@ public class CommunicationManager implements Listener {
             if (itemName.contains("ギルド出撃台帳")) {
                 if (plugin.getInvestigationLedger() != null) {
                     plugin.getInvestigationLedger().openLedgerGUI(player);
+                }
+                return;
+            }
+            if (itemName.contains("ギルド広場へ帰還")) {
+                player.closeInventory();
+                if (plugin.getRoomManager() != null) {
+                    plugin.getRoomManager().teleportToLobby(player, false);
+                }
+                return;
+            }
+            if (itemName.contains("突発襲撃イベント")) {
+                player.closeInventory();
+                if (plugin.getWorldInvasionManager() != null) {
+                    plugin.getWorldInvasionManager().joinInvasion(player);
                 }
                 return;
             }

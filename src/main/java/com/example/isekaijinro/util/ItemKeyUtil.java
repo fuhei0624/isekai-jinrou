@@ -16,6 +16,8 @@ public final class ItemKeyUtil {
 
     public static final String SIGNAL_COMPASS = "signal_compass";
     public static final String SPECTATOR_COMPASS = "spectator_compass";
+    public static final String LOBBY_MENU_COMPASS = "lobby_menu_compass";
+    public static final String OP_MENU_ITEM = "op_menu_item";
     public static final String DEMON_BOOK = "demon_book";
     public static final String MADMAN_SMOKE = "madman_smoke";
     public static final String MADMAN_BARREL = "madman_barrel";
@@ -56,7 +58,7 @@ public final class ItemKeyUtil {
     public static final String MAGIC_SPELL = "magic_spell";
 
     private static final Set<String> PROTECTED_IDS = Set.of(
-            SIGNAL_COMPASS, SPECTATOR_COMPASS, DEMON_BOOK,
+            SIGNAL_COMPASS, SPECTATOR_COMPASS, LOBBY_MENU_COMPASS, OP_MENU_ITEM, DEMON_BOOK,
             MADMAN_SMOKE, MADMAN_BARREL, MADMAN_SNARE, MAGIC_STONE,
             QUEST_GATHER_ONLY, TEMP_QUEST_TOOL,
             ARTIFACT_FEATHER, ARTIFACT_CRYSTAL, ARTIFACT_ESCAPE, ARTIFACT_DIVINATION,

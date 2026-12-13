@@ -45,6 +45,7 @@ public class GameManager {
     // ギルド討伐ゲージ（100%で魔王レイド発動）
     private int guildGauge = 0;
     private int guildGaugeTarget = 100;
+    private int initialNonDemonCount = 1;
     private BossBar guildGaugeBar;
 
     public GameManager(IsekaiJinroPlugin plugin, PlayerManager playerManager) {
@@ -85,7 +86,7 @@ public class GameManager {
 
         if (plugin.getArenaBuilder() != null && !plugin.getArenaBuilder().isSetupComplete()) {
             for (Player p : Bukkit.getOnlinePlayers()) {
-                p.sendMessage(Component.text("⚠ 先にOPが /setupworld を実行してワールドを構築してください！", NamedTextColor.RED));
+                p.sendMessage(Component.text("⚠ 先にOPが『主催者メニュー』からワールド自動構築を実行してください！", NamedTextColor.RED));
             }
             return;
         }
@@ -100,13 +101,18 @@ public class GameManager {
         playerManager.assignRoles(demons, madmen, homunculi);
 
         int count = Math.max(1, playerManager.getParticipatingPlayers().size());
+        int nonDemon = 0;
+        for (PlayerData d : playerManager.getParticipatingPlayers()) {
+            if (d.getRole() != Role.DEMON) nonDemon++;
+        }
+        this.initialNonDemonCount = Math.max(1, nonDemon);
         this.guildGauge = 0;
-        this.guildGaugeTarget = Math.max(100, 70 + count * 18);
+        this.guildGaugeTarget = 35 + count * 25;
         this.gameStartMillis = System.currentTimeMillis();
         this.currentDay = 1;
         this.currentState = GameState.DAY;
 
-        // 参加者をロビーへ＆サバイバル化（観戦予約プレイヤーは観戦維持）
+        // 参加者をロビーへ＆サバイバル化（観戦予約プレイヤーは観戦維持、OPには管理アイテム配布）
         Location lobby = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getLobbySpawn() : null;
         for (Player p : Bukkit.getOnlinePlayers()) {
             PlayerData pd = playerManager.getPlayerData(p.getUniqueId());
@@ -116,11 +122,13 @@ public class GameManager {
             if (lobby != null) p.teleport(lobby);
             if (pd != null && pd.isSpectatorPreferred()) {
                 p.setGameMode(GameMode.SPECTATOR);
+                if (plugin.getOpMenuManager() != null) plugin.getOpMenuManager().giveOpItemIfOp(p);
                 continue;
             }
             p.setGameMode(GameMode.SURVIVAL);
             p.setHealth(AttributeUtil.getMaxHealth(p));
             p.setFoodLevel(20);
+            if (plugin.getOpMenuManager() != null) plugin.getOpMenuManager().giveOpItemIfOp(p);
             p.sendMessage(Component.text("🛡 開始45秒間は安全保護タイムです（PvP・暗殺無効）", NamedTextColor.AQUA));
         }
 
@@ -141,10 +149,11 @@ public class GameManager {
             PlayerData pd = playerManager.getPlayerData(p.getUniqueId());
             if (pd != null && pd.isSpectatorPreferred()) {
                 p.setGameMode(GameMode.SPECTATOR);
-                p.getInventory().setItem(0, SpectatorCompassManager.createSpectatorCompass());
+                p.getInventory().setItem(1, SpectatorCompassManager.createSpectatorCompass());
             } else if (p.getGameMode() == GameMode.SPECTATOR) {
                 p.setGameMode(GameMode.SURVIVAL);
             }
+            if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(p);
             if (lobby != null) p.teleport(lobby);
         }
     }
@@ -229,6 +238,27 @@ public class GameManager {
         }
     }
 
+    public int computeScaledQuestGauge(int baseGauge, int partySurvivors) {
+        double partyScaled = baseGauge * (1.0 + 0.55 * Math.max(0, partySurvivors - 1));
+        if (currentState == GameState.WAITING) {
+            return Math.max(1, (int) Math.round(partyScaled));
+        }
+        int aliveNonDemon = 0;
+        for (PlayerData d : playerManager.getParticipatingPlayers()) {
+            if (d.isAlive() && d.getRole() != Role.DEMON) aliveNonDemon++;
+        }
+        double aliveRatio = Math.max(0.40, Math.min(1.0, (double) aliveNonDemon / Math.max(1, initialNonDemonCount)));
+        return Math.max(1, (int) Math.round(partyScaled / aliveRatio));
+    }
+
+    public int estimateGaugePercent(int baseGauge, int partySize) {
+        int scaled = computeScaledQuestGauge(baseGauge, partySize);
+        int target = (currentState == GameState.WAITING)
+                ? (35 + Math.max(1, countEligiblePlayers()) * 25)
+                : Math.max(1, guildGaugeTarget);
+        return Math.max(1, (int) Math.round(scaled * 100.0 / target));
+    }
+
     public int getGuildGaugePercent() {
         if (guildGaugeTarget <= 0) return 0;
         return (int) Math.min(100L, Math.round((double) guildGauge * 100.0 / guildGaugeTarget));
@@ -308,14 +338,15 @@ public class GameManager {
                 playerManager.resetAll();
                 Location lobby = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getLobbySpawn() : null;
                 for (Player p : Bukkit.getOnlinePlayers()) {
-                    p.sendMessage(Component.text("新しいゲームの受付を開始します！(/gameconfig)", NamedTextColor.AQUA));
+                    p.sendMessage(Component.text("新しいゲームの受付を開始します！手元の『主催者メニュー』または『参加者メニュー』をご利用ください。", NamedTextColor.AQUA));
                     PlayerData pd = playerManager.getPlayerData(p.getUniqueId());
                     if (pd != null && pd.isSpectatorPreferred()) {
                         p.setGameMode(GameMode.SPECTATOR);
-                        p.getInventory().setItem(0, SpectatorCompassManager.createSpectatorCompass());
+                        p.getInventory().setItem(1, SpectatorCompassManager.createSpectatorCompass());
                     } else if (p.getGameMode() == GameMode.SPECTATOR) {
                         p.setGameMode(GameMode.SURVIVAL);
                     }
+                    if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(p);
                     if (lobby != null) p.teleport(lobby);
                 }
             }

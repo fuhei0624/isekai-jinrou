@@ -125,6 +125,9 @@ public class ArenaBuilder {
      * 実行者の位置を基準に、上空 Y=180 へギルド広場＋8面の共通アリーナ＋魔王の玉座を自動建築する。
      */
     public void setupFullWorld(Player admin) {
+        if (plugin.getDeathManager() != null) {
+            plugin.getDeathManager().clearAllBarrels();
+        }
         World world = admin.getWorld();
         int baseX = admin.getLocation().getBlockX();
         int baseY = 180;
@@ -387,11 +390,11 @@ public class ArenaBuilder {
                 "§e§l📜 ギルド係員\n§f右クリックでクエスト受注・ランク昇格・出撃台帳");
 
         TextDisplay liveTd = spawnHologram(new Location(w, cx - 16.5, baseY + 3.6, cz + 0.5),
-                "§b§l📡 ギルド出撃状況（リアルタイム）\n§7係員クリック（または /quests）で出発！");
+                "§b§l📡 ギルド出撃状況（リアルタイム）\n§7北の『ギルド係員』に話しかけてクエストへ出発！");
         this.liveStatusHologramId = liveTd.getUniqueId();
 
         spawnHologram(new Location(w, cx + 16.5, baseY + 3.6, cz + 0.5),
-                "§a§l💡 推理＆合図ガイド\n§f📡 合図コンパス(/signal)でVCなし連携＆通報\n§f📖 /ledger で出撃＆帰還アリバイを確認\n§c💀 死体樽はスニーク+右クリックで現場鑑識！");
+                "§a§l💡 推理＆合図ガイド\n§f📡 手元の『合図コンパス』で連携・帰還・出撃台帳を確認\n§f📖 係員＆合図メニューから出撃アリバイを照合\n§c💀 死体樽はスニーク+右クリックで現場痕跡を鑑識！");
 
         spawnHologram(new Location(w, cx - 12.0, baseY + 3.45, cz + 12.5),
                 "§e§l⚔ ギルド装備屋\n§f武器・防具・魔法・偵察アイテム\n§5(魔族はスニーク+右クリックで闇市)");

@@ -1,5 +1,6 @@
 package com.example.isekaijinro.comm;
 
+import com.example.isekaijinro.IsekaiJinroPlugin;
 import com.example.isekaijinro.core.GameManager;
 import com.example.isekaijinro.core.GameState;
 import com.example.isekaijinro.player.PlayerData;
@@ -10,6 +11,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
@@ -17,6 +19,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -28,14 +31,16 @@ import org.bukkit.inventory.meta.SkullMeta;
 import java.util.*;
 
 /**
- * 脱落者・途中観戦者向けの「観戦ワープコンパス」（大人数向けページング＆待機中観戦予約切替対応）。
+ * 脱落者・途中観戦者向けの「観戦ワープコンパス」（大人数向けページング＆ロビー帰還ボタン対応）。
  */
 public class SpectatorCompassManager implements Listener {
+    private final IsekaiJinroPlugin plugin;
     private final PlayerManager playerManager;
     private final Map<UUID, Integer> currentPages = new HashMap<>();
     public static final String GUI_TITLE = "👁 観戦ワープ先を選択";
 
-    public SpectatorCompassManager(PlayerManager playerManager) {
+    public SpectatorCompassManager(IsekaiJinroPlugin plugin, PlayerManager playerManager) {
+        this.plugin = plugin;
         this.playerManager = playerManager;
     }
 
@@ -53,36 +58,17 @@ public class SpectatorCompassManager implements Listener {
         return ItemKeyUtil.tag(item, ItemKeyUtil.SPECTATOR_COMPASS);
     }
 
-    public void handleSpectateCommand(Player player, GameManager gameManager) {
-        if (gameManager.getCurrentState() == GameState.WAITING) {
-            playerManager.addPlayer(player);
-            PlayerData pd = playerManager.getPlayerData(player.getUniqueId());
-            boolean next = !pd.isSpectatorPreferred();
-            pd.setSpectatorPreferred(next);
-            if (next) {
-                player.setGameMode(GameMode.SPECTATOR);
-                player.getInventory().setItem(0, createSpectatorCompass());
-                player.sendMessage(Component.text("👁 観戦専モードに切り替えました。（次の試合は観戦になります / 再度 /spectate で解除）", NamedTextColor.AQUA));
-            } else {
-                player.setGameMode(GameMode.SURVIVAL);
-                for (int i = 0; i < player.getInventory().getSize(); i++) {
-                    if (ItemKeyUtil.hasId(player.getInventory().getItem(i), ItemKeyUtil.SPECTATOR_COMPASS)) {
-                        player.getInventory().setItem(i, null);
-                    }
-                }
-                player.sendMessage(Component.text("⚔ 参加モードに切り替えました！（次の試合から参加します）", NamedTextColor.GREEN));
-            }
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.9f, 1.2f);
-            return;
-        }
-        openMenu(player, 0);
-    }
-
     public void openMenu(Player spectator) {
         openMenu(spectator, 0);
     }
 
     public void openMenu(Player spectator, int requestedPage) {
+        GameManager gm = plugin.getGameManager();
+        if (gm != null && gm.getCurrentState() == GameState.WAITING && plugin.getLobbyMenuManager() != null) {
+            plugin.getLobbyMenuManager().openLobbyMenu(spectator);
+            return;
+        }
+
         List<Player> aliveTargets = new ArrayList<>();
         for (Player target : Bukkit.getOnlinePlayers()) {
             if (target.equals(spectator) || target.getGameMode() == GameMode.SPECTATOR) continue;
@@ -123,6 +109,7 @@ public class SpectatorCompassManager implements Listener {
         if (page > 0) {
             inv.setItem(45, makeNavItem(Material.ARROW, "◀ 前のページ", NamedTextColor.AQUA));
         }
+        inv.setItem(47, makeNavItem(Material.ENDER_PEARL, "🏰 ギルド広場へ移動", NamedTextColor.AQUA));
         inv.setItem(49, makeNavItem(Material.PAPER, "ページ " + (page + 1) + " / " + totalPages + " (" + aliveTargets.size() + "人)", NamedTextColor.WHITE));
         if (page + 1 < totalPages) {
             inv.setItem(53, makeNavItem(Material.ARROW, "次のページ ▶", NamedTextColor.AQUA));
@@ -145,6 +132,21 @@ public class SpectatorCompassManager implements Listener {
     public void onDrop(PlayerDropItemEvent event) {
         if (ItemKeyUtil.hasId(event.getItemDrop().getItemStack(), ItemKeyUtil.SPECTATOR_COMPASS)) {
             event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onContainerProtect(InventoryClickEvent event) {
+        if (event.getView().getTopInventory().getType() == InventoryType.CRAFTING) return;
+        if (ItemKeyUtil.hasId(event.getCurrentItem(), ItemKeyUtil.SPECTATOR_COMPASS)
+                || ItemKeyUtil.hasId(event.getCursor(), ItemKeyUtil.SPECTATOR_COMPASS)) {
+            event.setCancelled(true);
+            return;
+        }
+        if (event.getHotbarButton() >= 0 && event.getWhoClicked() instanceof Player p) {
+            if (ItemKeyUtil.hasId(p.getInventory().getItem(event.getHotbarButton()), ItemKeyUtil.SPECTATOR_COMPASS)) {
+                event.setCancelled(true);
+            }
         }
     }
 
@@ -180,6 +182,15 @@ public class SpectatorCompassManager implements Listener {
         }
         if (itemName.equals("次のページ ▶")) {
             openMenu(spectator, page + 1);
+            return;
+        }
+        if (itemName.contains("ギルド広場へ移動")) {
+            spectator.closeInventory();
+            Location lobby = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getLobbySpawn() : null;
+            if (lobby != null) {
+                spectator.teleport(lobby);
+                spectator.playSound(spectator.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 1.4f);
+            }
             return;
         }
 

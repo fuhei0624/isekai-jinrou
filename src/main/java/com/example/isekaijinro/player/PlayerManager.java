@@ -82,7 +82,7 @@ public class PlayerManager {
                 data.setAlive(false);
                 p.setGameMode(GameMode.SPECTATOR);
                 p.getInventory().setItem(0, SpectatorCompassManager.createSpectatorCompass());
-                p.sendMessage(Component.text("👁 観戦専設定のため観戦モードで開始しました。（/spectate で解除可能）", NamedTextColor.GRAY));
+                p.sendMessage(Component.text("👁 観戦専設定のため観戦モードで開始しました。（試合後に『参加者メニュー』で解除可能）", NamedTextColor.GRAY));
                 continue;
             }
 

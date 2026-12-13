@@ -165,7 +165,8 @@ public class QuestBoardGUI implements Listener {
         List<Component> lore = new ArrayList<>();
         lore.add(Component.text("ランク: " + q.rank + "級  |  種別: " + q.type.getDisplayName(), NamedTextColor.YELLOW));
         lore.add(Component.text("舞台: " + q.arenaType.getDisplayName(), NamedTextColor.AQUA));
-        lore.add(Component.text("報酬: " + q.rewardEmeralds + "E / " + q.rewardPoints + "pt / ゲージ+" + q.gaugeReward + "%", NamedTextColor.GREEN));
+        int estPct = gameManager.estimateGaugePercent(q.gaugeReward, 1);
+        lore.add(Component.text("報酬: " + q.rewardEmeralds + "E / " + q.rewardPoints + "pt / ゲージ約+" + estPct + "% (同行でUP)", NamedTextColor.GREEN));
         lore.add(Component.text(getGimmickHint(q.type), NamedTextColor.GRAY));
         if (runningHere != null && !runningHere.getParticipants().isEmpty()) {
             List<String> names = new ArrayList<>();

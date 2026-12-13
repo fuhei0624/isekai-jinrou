@@ -16,6 +16,7 @@ import com.example.isekaijinro.economy.MoneyTransferListener;
 import com.example.isekaijinro.economy.ShopManager;
 import com.example.isekaijinro.gui.GuiListener;
 import com.example.isekaijinro.gui.HostConfigGUI;
+import com.example.isekaijinro.gui.LobbyMenuManager;
 import com.example.isekaijinro.gui.OpMenuManager;
 import com.example.isekaijinro.item.ArtifactManager;
 import com.example.isekaijinro.item.LegendaryWeaponManager;
@@ -34,6 +35,7 @@ import com.example.isekaijinro.world.ArenaBuilder;
 import com.example.isekaijinro.world.ArenaType;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -59,6 +61,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
     private WorldInvasionManager worldInvasionManager;
     private PlayerSessionListener playerSessionListener;
     private InvestigationLedger investigationLedger;
+    private LobbyMenuManager lobbyMenuManager;
     private OpMenuManager opMenuManager;
 
     @Override
@@ -70,7 +73,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         arenaBuilder            = new ArenaBuilder(this);
         playerManager           = new PlayerManager();
         communicationManager    = new CommunicationManager(this, playerManager);
-        spectatorCompassManager = new SpectatorCompassManager(playerManager);
+        spectatorCompassManager = new SpectatorCompassManager(this, playerManager);
         gameManager             = new GameManager(this, playerManager);
         mobAppearanceManager    = new MobAppearanceManager(this, playerManager);
         questManager            = new QuestManager(this, gameManager, playerManager, arenaBuilder);
@@ -83,6 +86,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         worldInvasionManager    = new WorldInvasionManager(this, gameManager, playerManager, arenaBuilder);
         playerSessionListener   = new PlayerSessionListener(this, gameManager, playerManager);
         investigationLedger     = new InvestigationLedger(this, playerManager);
+        lobbyMenuManager        = new LobbyMenuManager(this, gameManager, playerManager);
         opMenuManager           = new OpMenuManager(this, gameManager, playerManager);
 
         new ScoreboardManager(this, playerManager);
@@ -93,6 +97,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         pm.registerEvents(questManager, this);
         pm.registerEvents(questManager.getGimmickEngine(), this);
         pm.registerEvents(questBoardGUI, this);
+        pm.registerEvents(lobbyMenuManager, this);
         pm.registerEvents(opMenuManager, this);
         pm.registerEvents(deathManager, this);
         pm.registerEvents(communicationManager, this);
@@ -114,19 +119,24 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         pm.registerEvents(new MoneyTransferListener(playerManager), this);
         pm.registerEvents(new GuiListener(gameManager), this);
 
-        // コマンド登録
+        // 管理者コマンド＆内部クリック用コマンド登録（プレイヤー操作はすべてアイテム・NPC経由に一本化）
         String[] commands = {
-                "gameconfig", "returnroom", "eco", "book", "nicename",
+                "gameconfig", "eco", "book",
                 "spawnshop", "point", "spawnreception", "dropitem", "gamestop",
                 "setstage", "artifact", "spawnappraiser", "opmenu", "debugquest", "qwand",
-                "setupworld", "setlobby", "setarena", "signal", "shareinfo", "raidboss", "madmanitem",
-                "quests", "darkmarket", "spectate", "triggerinvasion", "joininvasion", "ledger"
+                "setupworld", "setlobby", "setarena", "shareinfo", "raidboss", "madmanitem",
+                "triggerinvasion"
         };
         for (String c : commands) {
             if (getCommand(c) != null) getCommand(c).setExecutor(this::onAnyCommand);
         }
 
-        getLogger().info("異世界冒険者×人狼 v2.3.0 プラグインが有効になりました！");
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            playerManager.addPlayer(p);
+            lobbyMenuManager.giveLobbyItems(p);
+        }
+
+        getLogger().info("異世界冒険者×人狼 v2.4.0 プラグインが有効になりました！");
     }
 
     @Override
@@ -140,6 +150,26 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         if (playerSessionListener != null) playerSessionListener.cleanup();
         if (investigationLedger != null) investigationLedger.shutdown();
         getLogger().info("異世界冒険者×人狼 プラグインが無効になりました。");
+    }
+
+    public void runSetupWorld(Player player) {
+        player.sendMessage(Component.text("🏗 豪華ギルド広場と8面の共通アリーナ・魔王の玉座を自動建築中...", NamedTextColor.YELLOW));
+        arenaBuilder.setupFullWorld(player);
+        questManager.refreshAllQuests(1, "E", false);
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            lobbyMenuManager.giveLobbyItems(p);
+        }
+        player.sendMessage(Component.text("✅ ワールド構築が完了しました！手元の『主催者メニュー』からゲーム設定・開始ができます！", NamedTextColor.GREEN));
+    }
+
+    public void spawnNpcAt(Player player, String name) {
+        Villager v = (Villager) player.getWorld().spawnEntity(player.getLocation(), org.bukkit.entity.EntityType.VILLAGER);
+        v.customName(Component.text(name, NamedTextColor.GREEN));
+        v.setCustomNameVisible(false);
+        v.setAI(false);
+        v.setInvulnerable(true);
+        v.setProfession(Villager.Profession.LIBRARIAN);
+        player.sendMessage(Component.text(name + " を召喚しました。", NamedTextColor.GREEN));
     }
 
     public ArenaBuilder getArenaBuilder()                   { return arenaBuilder; }
@@ -158,6 +188,8 @@ public class IsekaiJinroPlugin extends JavaPlugin {
     public WorldInvasionManager getWorldInvasionManager()   { return worldInvasionManager; }
     public PlayerSessionListener getPlayerSessionListener() { return playerSessionListener; }
     public InvestigationLedger getInvestigationLedger()     { return investigationLedger; }
+    public LobbyMenuManager getLobbyMenuManager()           { return lobbyMenuManager; }
+    public OpMenuManager getOpMenuManager()                 { return opMenuManager; }
 
     private boolean onAnyCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
@@ -169,10 +201,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         switch (cmd) {
             case "setupworld" -> {
                 if (!player.isOp()) return true;
-                player.sendMessage(Component.text("🏗 ギルド広場と5種の共通アリーナを自動建築中...", NamedTextColor.YELLOW));
-                arenaBuilder.setupFullWorld(player);
-                questManager.refreshAllQuests(1, "E", false);
-                player.sendMessage(Component.text("✅ ワールド構築が完了しました！/gameconfig でゲームを開始できます！", NamedTextColor.GREEN));
+                runSetupWorld(player);
             }
             case "setlobby" -> {
                 if (!player.isOp()) return true;
@@ -193,16 +222,10 @@ public class IsekaiJinroPlugin extends JavaPlugin {
                 arenaBuilder.setCustomArena(type, player.getLocation());
                 player.sendMessage(Component.text("✅ アリーナ「" + type.getDisplayName() + "」の座標を現在地へ更新しました。", NamedTextColor.GREEN));
             }
-            case "quests" -> questBoardGUI.open(player);
-            case "ledger" -> investigationLedger.openLedgerGUI(player);
-            case "darkmarket" -> darkMarketManager.openDarkMarket(player);
-            case "spectate" -> spectatorCompassManager.handleSpectateCommand(player, gameManager);
             case "triggerinvasion" -> {
                 if (!player.isOp()) return true;
                 worldInvasionManager.triggerInvasion();
             }
-            case "joininvasion" -> worldInvasionManager.joinInvasion(player);
-            case "signal" -> communicationManager.openMainMenu(player);
             case "shareinfo" -> {
                 if (args.length < 1) return true;
                 communicationManager.handleShareCommand(player, args[0]);
@@ -232,7 +255,6 @@ public class IsekaiJinroPlugin extends JavaPlugin {
                 gameManager.stopGame();
                 player.sendMessage(Component.text("ゲームを強制終了しました。", NamedTextColor.RED));
             }
-            case "returnroom" -> roomManager.teleportToLobby(player, false);
             case "eco" -> {
                 if (!player.isOp()) return true;
                 PlayerData d = playerManager.getPlayerData(player.getUniqueId());
@@ -264,16 +286,9 @@ public class IsekaiJinroPlugin extends JavaPlugin {
                 player.getInventory().addItem(ShopManager.createMagicStone(10));
                 player.sendMessage(Component.text("魔石 ×10 を入手しました。", NamedTextColor.LIGHT_PURPLE));
             }
-            case "nicename" -> {
-                if (args.length < 1) { player.sendMessage(Component.text("使い方: /nicename <新しい名前>", NamedTextColor.RED)); return true; }
-                PlayerData d = playerManager.getPlayerData(player.getUniqueId());
-                if (d == null) { playerManager.addPlayer(player); d = playerManager.getPlayerData(player.getUniqueId()); }
-                d.setNickname(args[0]);
-                player.sendMessage(Component.text("名前を「" + args[0] + "」に変更しました。", NamedTextColor.GREEN));
-            }
-            case "spawnshop"      -> { if (player.isOp()) spawnNpc(player, "ギルド装備屋"); }
-            case "spawnreception" -> { if (player.isOp()) spawnNpc(player, "ギルド係員"); }
-            case "spawnappraiser" -> { if (player.isOp()) spawnNpc(player, "ギルド鑑定士"); }
+            case "spawnshop"      -> { if (player.isOp()) spawnNpcAt(player, "ギルド装備屋"); }
+            case "spawnreception" -> { if (player.isOp()) spawnNpcAt(player, "ギルド係員"); }
+            case "spawnappraiser" -> { if (player.isOp()) spawnNpcAt(player, "ギルド鑑定士"); }
             case "setstage" -> {
                 if (!player.isOp()) return true;
                 if (args.length < 2) { player.sendMessage(Component.text("使い方: /setstage <player|target|clear> <クエストID>", NamedTextColor.RED)); return true; }
@@ -304,16 +319,6 @@ public class IsekaiJinroPlugin extends JavaPlugin {
             default -> { return false; }
         }
         return true;
-    }
-
-    private void spawnNpc(Player player, String name) {
-        Villager v = (Villager) player.getWorld().spawnEntity(player.getLocation(), org.bukkit.entity.EntityType.VILLAGER);
-        v.customName(Component.text(name, NamedTextColor.GREEN));
-        v.setCustomNameVisible(false);
-        v.setAI(false);
-        v.setInvulnerable(true);
-        v.setProfession(Villager.Profession.LIBRARIAN);
-        player.sendMessage(Component.text(name + " を召喚しました。", NamedTextColor.GREEN));
     }
 
     private int parseIntSafe(String s, int def) {

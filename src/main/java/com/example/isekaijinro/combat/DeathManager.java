@@ -107,11 +107,31 @@ public class DeathManager implements Listener {
         for (Location loc : new ArrayList<>(corpseRecords.keySet())) {
             Block b = loc.getBlock();
             if (b.getType() == Material.BARREL) {
-                b.setType(Material.AIR);
+                if (b.getState() instanceof Barrel barrel) {
+                    barrel.getInventory().clear();
+                }
+                b.setType(Material.AIR, false);
             }
         }
         corpseRecords.clear();
         recentDemonKills.clear();
+        sweepGroundDrops();
+    }
+
+    /**
+     * 試合終了・開始時にワールド上のドロップアイテム・経験値オーブ・刺さった矢をすべて除去し、
+     * 前の試合の残骸が次の試合に持ち越されないようにする。
+     */
+    public void sweepGroundDrops() {
+        for (World w : Bukkit.getWorlds()) {
+            for (org.bukkit.entity.Entity e : w.getEntities()) {
+                if (e instanceof org.bukkit.entity.Item
+                        || e instanceof org.bukkit.entity.ExperienceOrb
+                        || e instanceof org.bukkit.entity.AbstractArrow) {
+                    e.remove();
+                }
+            }
+        }
     }
 
     @EventHandler
@@ -142,7 +162,12 @@ public class DeathManager implements Listener {
 
     @EventHandler
     public void onPlayerDeath(PlayerDeathEvent event) {
-        if (gameManager.getCurrentState() == GameState.WAITING) return;
+        if (gameManager.getCurrentState() == GameState.WAITING) {
+            event.getDrops().clear();
+            event.setDroppedExp(0);
+            event.deathMessage(null);
+            return;
+        }
 
         Player victim = event.getEntity();
         Player killer = victim.getKiller();
@@ -218,6 +243,8 @@ public class DeathManager implements Listener {
                 String itemId = ItemKeyUtil.getId(item);
                 if (CommunicationManager.isSignalItem(item)
                         || ItemKeyUtil.SPECTATOR_COMPASS.equals(itemId)
+                        || ItemKeyUtil.LOBBY_MENU_COMPASS.equals(itemId)
+                        || ItemKeyUtil.OP_MENU_ITEM.equals(itemId)
                         || ItemKeyUtil.TEMP_QUEST_TOOL.equals(itemId)
                         || ItemKeyUtil.QUEST_GATHER_ONLY.equals(itemId)
                         || ItemKeyUtil.DEMON_BOOK.equals(itemId)
@@ -308,7 +335,8 @@ public class DeathManager implements Listener {
             event.setCancelled(true);
             if (record.fake) {
                 corpseRecords.remove(block.getLocation());
-                block.setType(Material.AIR);
+                if (block.getState() instanceof Barrel barrel) barrel.getInventory().clear();
+                block.setType(Material.AIR, false);
                 player.getWorld().spawnParticle(Particle.LARGE_SMOKE, block.getLocation().add(0.5, 0.5, 0.5), 30, 0.5, 0.5, 0.5, 0.02);
                 player.playSound(player.getLocation(), Sound.ENTITY_WITCH_CELEBRATE, 1.0f, 0.7f);
                 player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60, 2));
@@ -338,7 +366,8 @@ public class DeathManager implements Listener {
                 }
                 held.setAmount(held.getAmount() - 1);
                 corpseRecords.remove(block.getLocation());
-                block.setType(Material.AIR);
+                if (block.getState() instanceof Barrel barrel) barrel.getInventory().clear();
+                block.setType(Material.AIR, false);
                 block.getWorld().spawnParticle(Particle.LARGE_SMOKE, block.getLocation().add(0.5, 0.7, 0.5), 40, 0.4, 0.4, 0.4, 0.03);
                 block.getWorld().playSound(block.getLocation(), Sound.ENTITY_WITHER_BREAK_BLOCK, 0.9f, 0.8f);
                 player.sendMessage(Component.text("🔥 証拠隠滅の灰で「" + record.victimName + "」の遺体樽を消滅させた！", NamedTextColor.DARK_PURPLE));
@@ -374,15 +403,20 @@ public class DeathManager implements Listener {
 
     @EventHandler
     public void onPlayerRespawn(PlayerRespawnEvent event) {
-        if (gameManager.getCurrentState() == GameState.WAITING) return;
         Player player = event.getPlayer();
+        if (gameManager.getCurrentState() == GameState.WAITING) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!player.isOnline()) return;
+                if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(player);
+            }, 1L);
+            return;
+        }
         PlayerData pd = playerManager.getPlayerData(player.getUniqueId());
         if (pd != null && pd.isParticipating() && !pd.isAlive()) {
             player.setGameMode(GameMode.SPECTATOR);
             player.getInventory().setItem(0, SpectatorCompassManager.createSpectatorCompass());
-            player.sendMessage(Component.text("💀 あなたは脱落しました。", NamedTextColor.GRAY)
-                    .append(Component.text(" [👁 生存者へワープ (/spectate)]", NamedTextColor.AQUA)
-                            .clickEvent(ClickEvent.runCommand("/spectate"))));
+            if (plugin.getOpMenuManager() != null) plugin.getOpMenuManager().giveOpItemIfOp(player);
+            player.sendMessage(Component.text("💀 あなたは脱落しました。手元の『観戦ワープコンパス』で生存者のもとへ移動できます。", NamedTextColor.GRAY));
         }
     }
 }
