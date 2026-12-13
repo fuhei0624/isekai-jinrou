@@ -880,8 +880,14 @@ public class GimmickQuestEngine implements Listener {
 
             @Override
             public void run() {
-                if (!sessions.containsKey(s.signLoc) || boss.isDead() || !boss.isValid()) {
+                if (!sessions.containsKey(s.signLoc)) {
                     cancel();
+                    return;
+                }
+                if (boss.isDead() || !boss.isValid()) {
+                    cancel();
+                    s.quest.setProgress(s.quest.getRequiredAmount());
+                    questManager.completeQuest(s.quest, s.signLoc);
                     return;
                 }
                 sec++;
@@ -1012,16 +1018,22 @@ public class GimmickQuestEngine implements Listener {
                         Math.min(1.0, (double) killed / Math.max(1, req)),
                         s.currentWave == 3 ? BarColor.RED : BarColor.BLUE);
 
-                if (s.waveMobIds.isEmpty() && killed < req && s.currentWave < 3) {
-                    s.currentWave++;
-                    for (UUID uid : s.quest.getParticipants()) {
-                        Player p = Bukkit.getPlayer(uid);
-                        if (p != null) {
-                            p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 60, 1));
-                            p.playSound(p.getLocation(), Sound.EVENT_RAID_HORN, 1.0f, 1.1f);
+                if (s.waveMobIds.isEmpty()) {
+                    if (killed < req && s.currentWave < 3) {
+                        s.currentWave++;
+                        for (UUID uid : s.quest.getParticipants()) {
+                            Player p = Bukkit.getPlayer(uid);
+                            if (p != null) {
+                                p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 60, 1));
+                                p.playSound(p.getLocation(), Sound.EVENT_RAID_HORN, 1.0f, 1.1f);
+                            }
                         }
+                        spawnWaveMobs(s, s.currentWave);
+                    } else if (s.currentWave >= 3) {
+                        cancel();
+                        s.quest.setProgress(req);
+                        questManager.completeQuest(s.quest, s.signLoc);
                     }
-                    spawnWaveMobs(s, s.currentWave);
                 }
             }
         }.runTaskTimer(plugin, 20L, 20L);
@@ -1210,6 +1222,10 @@ public class GimmickQuestEngine implements Listener {
                             Math.max(0.0, Math.min(1.0, boss.getHealth() / Math.max(1.0, s.rushBossMaxHp))), BarColor.RED);
                 } else if (s.rushSpawned < s.qData.requiredAmount) {
                     spawnNextRushBoss(s, targetSpawns);
+                } else {
+                    cancel();
+                    s.quest.setProgress(s.qData.requiredAmount);
+                    questManager.completeQuest(s.quest, s.signLoc);
                 }
             }
         }.runTaskTimer(plugin, 15L, 15L);
@@ -1275,8 +1291,9 @@ public class GimmickQuestEngine implements Listener {
                 if (quest.isCompleted()) questManager.completeQuest(quest, s.signLoc);
             }
         } else {
-            // 他ギミック中のアリーナ破壊を防止
+            // 聖遺物・魔晶石・魂ランタン・封印等を誤って左クリック破壊しても進行できるように救済
             event.setCancelled(true);
+            handleBlockInteract(player, quest, event.getBlock());
         }
     }
 

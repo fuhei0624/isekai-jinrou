@@ -48,6 +48,16 @@ public class TimeManager {
         return remainingSeconds;
     }
 
+    private void setOverworldTime(long time) {
+        for (World w : Bukkit.getWorlds()) {
+            if (w.getEnvironment() == World.Environment.NORMAL) {
+                try {
+                    w.setTime(time);
+                } catch (IllegalArgumentException ignored) {}
+            }
+        }
+    }
+
     private void animateTime(long fromTime, long toTime, int durationTicks, Runnable onComplete) {
         new BukkitRunnable() {
             int tick = 0;
@@ -55,14 +65,14 @@ public class TimeManager {
             @Override
             public void run() {
                 if (tick >= durationTicks) {
-                    for (World w : Bukkit.getWorlds()) w.setTime(toTime);
+                    setOverworldTime(toTime);
                     if (onComplete != null) onComplete.run();
                     cancel();
                     return;
                 }
                 double ratio = (double) tick / durationTicks;
                 long current = (long) (fromTime + (toTime - fromTime) * ratio);
-                for (World w : Bukkit.getWorlds()) w.setTime(current);
+                setOverworldTime(current);
                 tick++;
             }
         }.runTaskTimer(plugin, 0L, 1L);
@@ -77,9 +87,7 @@ public class TimeManager {
             gameManager.resetDemonMagicBooks();
         }
 
-        animateTime(23000, 25000, 40, () -> {
-            for (World w : Bukkit.getWorlds()) w.setTime(1000);
-        });
+        animateTime(23000, 25000, 40, () -> setOverworldTime(1000));
 
         plugin.getQuestManager().refreshAllQuests(gameManager.getCurrentDay(), gameManager.getDailyRank(), false);
 

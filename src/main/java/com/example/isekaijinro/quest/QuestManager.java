@@ -464,6 +464,8 @@ public class QuestManager implements Listener {
     }
 
     public void completeQuest(ActiveQuest quest, Location signLoc) {
+        if (!activeQuests.containsKey(signLoc)) return;
+        activeQuests.remove(signLoc);
         gimmickEngine.cleanupSession(signLoc);
         releaseArenaSlot(signLoc, quest.getArenaType());
         List<UUID> survivors = new ArrayList<>(quest.getParticipants());
@@ -541,17 +543,18 @@ public class QuestManager implements Listener {
                 }
             }
 
+            p.sendActionBar(Component.text("✨ まもなくロビーへ帰還します...", NamedTextColor.AQUA));
+            final UUID targetUuid = id;
             new BukkitRunnable() {
                 @Override
                 public void run() {
-                    if (p.isOnline() && gameManager.getCurrentState() != GameState.RAID) {
-                        plugin.getRoomManager().teleportToLobby(p, true);
+                    Player online = Bukkit.getPlayer(targetUuid);
+                    if (online != null && online.isOnline() && gameManager.getCurrentState() != GameState.RAID) {
+                        plugin.getRoomManager().teleportToLobby(online, true);
                     }
                 }
-            }.runTaskLater(plugin, 50L);
+            }.runTaskLater(plugin, 40L);
         }
-
-        activeQuests.remove(signLoc);
 
         if (quest.getGaugeReward() > 0) {
             int scaledGauge = gameManager.computeScaledQuestGauge(quest.getGaugeReward(), Math.max(1, survivors.size()));
@@ -776,6 +779,18 @@ public class QuestManager implements Listener {
                     org.bukkit.entity.Entity e = Bukkit.getEntity(id);
                     return e == null || e.isDead();
                 });
+                // 討伐/ボス系で全MOBが消滅(デスポーン等)したまま残ったクエストを救済完了
+                for (Map.Entry<Location, ActiveQuest> entry : new ArrayList<>(activeQuests.entrySet())) {
+                    ActiveQuest aq = entry.getValue();
+                    if (!aq.isInProgress()) continue;
+                    if (aq.getQuestType() == QuestType.SUBJUGATION || aq.getQuestType() == QuestType.BOSS) {
+                        boolean anyLeft = spawnedQuestMobs.values().contains(entry.getKey());
+                        if (!anyLeft && !aq.getParticipants().isEmpty()) {
+                            aq.setProgress(aq.getRequiredAmount());
+                            completeQuest(aq, entry.getKey());
+                        }
+                    }
+                }
             }
         }.runTaskTimer(plugin, 100L, 100L);
     }

@@ -361,6 +361,13 @@ public class ArenaBuilder {
         setBlock(w, cx, baseY + 1, cz, Material.QUARTZ_PILLAR);
         setBlock(w, cx, baseY + 2, cz, Material.GOLD_BLOCK);
         setBlock(w, cx, baseY + 3, cz, Material.BEACON);
+        buildFountainGazebo(w, cx, baseY, cz, Material.QUARTZ_PILLAR, Material.PRISMARINE_BRICKS, Material.GOLD_BLOCK, false);
+
+        // 周囲に浮かぶ天空クリスタル小島×4（アスレと干渉しない外縁上空）
+        buildFloatingCrystalIslet(w, cx - 22, baseY + 7,  cz - 18);
+        buildFloatingCrystalIslet(w, cx - 22, baseY + 9,  cz + 18);
+        buildFloatingCrystalIslet(w, cx + 22, baseY + 9,  cz - 20);
+        buildFloatingCrystalIslet(w, cx - 14, baseY + 11, cz - 22);
 
         // 桜の木×4本（垂れ下がりランタン付き）
         int[][] cherryTrees = {{-17, 11}, {-17, -11}, {-11, 17}, {9, 17}};
@@ -598,6 +605,53 @@ public class ArenaBuilder {
                 "§6§l🏆 天空アスレチック GOAL！\n§f踏むとクリアタイム記録＆花火でお祝い！");
     }
 
+    private void buildFountainGazebo(World w, int cx, int baseY, int cz,
+                                     Material pillarMat, Material archMat, Material trimMat, boolean soulLantern) {
+        int[][] posts = {{-3, -3}, {3, -3}, {-3, 3}, {3, 3}};
+        for (int[] p : posts) {
+            int px = cx + p[0], pz = cz + p[1];
+            setBlock(w, px, baseY + 1, pz, trimMat);
+            setPillar(w, px, baseY + 2, baseY + 6, pz, pillarMat);
+            setBlock(w, px, baseY + 7, pz, archMat);
+        }
+        // 四辺のアーチ梁と吊りランタン
+        for (int d = -2; d <= 2; d++) {
+            int ay = baseY + 7 + (Math.abs(d) <= 1 ? 1 : 0);
+            setBlock(w, cx + d, ay, cz - 3, archMat);
+            setBlock(w, cx + d, ay, cz + 3, archMat);
+            setBlock(w, cx - 3, ay, cz + d, archMat);
+            setBlock(w, cx + 3, ay, cz + d, archMat);
+        }
+        setHangingLantern(w, cx, baseY + 7, cz - 3, soulLantern);
+        setHangingLantern(w, cx, baseY + 7, cz + 3, soulLantern);
+        setHangingLantern(w, cx - 3, baseY + 7, cz, soulLantern);
+        setHangingLantern(w, cx + 3, baseY + 7, cz, soulLantern);
+        // 王冠型ドーム交差リブ（中央ビーコン光柱は貫通するよう (cx,cz) は空ける）
+        for (int d = -2; d <= 2; d++) {
+            if (d == 0) continue;
+            setBlock(w, cx + d, baseY + 9, cz, trimMat);
+            setBlock(w, cx, baseY + 9, cz + d, trimMat);
+        }
+        setBlock(w, cx - 1, baseY + 10, cz, archMat);
+        setBlock(w, cx + 1, baseY + 10, cz, archMat);
+        setBlock(w, cx, baseY + 10, cz - 1, archMat);
+        setBlock(w, cx, baseY + 10, cz + 1, archMat);
+    }
+
+    private void buildFloatingCrystalIslet(World w, int ix, int iy, int iz) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                setBlock(w, ix + dx, iy, iz + dz, Material.MOSS_BLOCK);
+            }
+        }
+        setBlock(w, ix, iy - 1, iz, Material.DEEPSLATE);
+        setBlock(w, ix, iy - 2, iz, Material.COBBLED_DEEPSLATE);
+        setBlock(w, ix, iy + 1, iz, Material.AMETHYST_BLOCK);
+        setBlock(w, ix, iy + 2, iz, Material.SEA_LANTERN);
+        setBlock(w, ix, iy + 3, iz, Material.AMETHYST_CLUSTER);
+        setHangingLantern(w, ix, iy - 3, iz, false);
+    }
+
     private void buildCherryTree(World w, int tx, int baseY, int tz) {
         for (int y = baseY + 1; y <= baseY + 4; y++) {
             setBlock(w, tx, y, tz, Material.CHERRY_LOG);
@@ -622,6 +676,7 @@ public class ArenaBuilder {
         int half = 22; // 45x45
         buildBoxFloorAndWalls(w, cx, baseY, cz, half, 6,
                 Material.STONE_BRICKS, Material.POLISHED_ANDESITE, Material.STONE_BRICKS, Material.CHISELED_STONE_BRICKS);
+        clearVolume(w, cx, baseY, cz, half + 2, 13, 21);
         addPerimeterBarriers(w, cx, cz, half, baseY + 7, baseY + 11);
 
         // 城壁の凹凸胸壁＆装飾アーチ＆吊りランタン
@@ -681,6 +736,23 @@ public class ArenaBuilder {
         setBlock(w, cx, baseY + 1, cz, Material.SEA_LANTERN);
         setBlock(w, cx, baseY + 2, cz, Material.QUARTZ_PILLAR);
         setBlock(w, cx, baseY + 3, cz, Material.BEACON);
+        buildFountainGazebo(w, cx, baseY, cz, Material.QUARTZ_PILLAR, Material.DEEPSLATE_TILES, Material.GOLD_BLOCK, false);
+
+        // 城壁内側の王都バナー垂れ幕装飾
+        for (int d : new int[]{-12, -6, 6, 12}) {
+            for (int y = baseY + 3; y <= baseY + 5; y++) {
+                Material wool = (y == baseY + 3) ? Material.YELLOW_WOOL : Material.BLUE_WOOL;
+                setBlock(w, cx + d, y, cz + half - 1, wool);
+                setBlock(w, cx - half + 1, y, cz + d, wool);
+                setBlock(w, cx + half - 1, y, cz + d, wool);
+            }
+        }
+
+        // 広場四隅の花咲く街路樹
+        int[][] plazaTrees = {{-14, -10}, {14, -10}, {-15, 5}, {15, 5}};
+        for (int[] pt : plazaTrees) {
+            buildCherryTree(w, cx + pt[0], baseY, cz + pt[1]);
+        }
 
         // 4隅の見張り塔（控壁＋アーチ窓＋尖塔屋根＋ランタン）
         int[][] watchTowers = {{-18, -18}, {18, -18}, {-18, 18}, {18, 18}};
@@ -718,7 +790,14 @@ public class ArenaBuilder {
                 }
             }
             setBlock(w, tx, baseY + 11, tz, Material.SPRUCE_FENCE);
-            setBlock(w, tx, baseY + 12, tz, Material.LANTERN);
+            setBlock(w, tx, baseY + 12, tz, Material.SPRUCE_FENCE);
+            setBlock(w, tx, baseY + 13, tz, Material.END_ROD);
+            // 塔のフラッグ＆張り出し持ち送り装飾
+            int flagDir = (t[0] < 0) ? 1 : -1;
+            setBlock(w, tx + flagDir, baseY + 12, tz, Material.RED_WOOL);
+            setBlock(w, tx + flagDir * 2, baseY + 12, tz, Material.YELLOW_WOOL);
+            setBlock(w, tx + flagDir, baseY + 11, tz, Material.RED_WOOL);
+            setHangingLantern(w, tx + flagDir * 3, baseY + 8, tz, false);
         }
 
         // 北側：王都ギルド本部（木骨造ファサード＋切妻大屋根＋ステンドグラス窓＋受付カウンター）
@@ -763,14 +842,44 @@ public class ArenaBuilder {
                 }
             }
         }
-        // 受付カウンター＆装飾
+        // 受付カウンター＆装飾＋中央時計塔スパイア
         for (int dx = -3; dx <= 3; dx++) {
             setSlab(w, cx + dx, baseY + 1, cz - 16, Material.SPRUCE_SLAB, Slab.Type.TOP);
         }
         setBlock(w, cx - 4, baseY + 1, cz - 13, Material.LECTERN);
         setBlock(w, cx + 4, baseY + 1, cz - 13, Material.LECTERN);
+        setBlock(w, cx - 5, baseY + 1, cz - 12, Material.STONE_BRICKS);
+        setBlock(w, cx - 5, baseY + 2, cz - 12, Material.CAMPFIRE);
+        setBlock(w, cx + 5, baseY + 1, cz - 12, Material.STONE_BRICKS);
+        setBlock(w, cx + 5, baseY + 2, cz - 12, Material.CAMPFIRE);
         setHangingLantern(w, cx - 3, baseY + 5, cz - 13, false);
         setHangingLantern(w, cx + 3, baseY + 5, cz - 13, false);
+
+        // ギルド本部・中央鐘楼時計塔 (y = baseY + 10 .. baseY + 17)
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -18; dz <= -14; dz++) {
+                boolean edge = (Math.abs(dx) == 2 || dz == -18 || dz == -14);
+                boolean corner = (Math.abs(dx) == 2 && (dz == -18 || dz == -14));
+                if (edge) {
+                    for (int y = baseY + 10; y <= baseY + 14; y++) {
+                        Material mat;
+                        if (corner) mat = Material.SPRUCE_LOG;
+                        else if (dx == 0 && dz == -14 && y == baseY + 12) mat = Material.GLOWSTONE;
+                        else if (Math.abs(dx) <= 1 && dz == -14 && y >= baseY + 11 && y <= baseY + 13) mat = Material.GOLD_BLOCK;
+                        else mat = Material.WHITE_TERRACOTTA;
+                        setBlock(w, cx + dx, y, cz + dz, mat);
+                    }
+                }
+                setBlock(w, cx + dx, baseY + 15, cz + dz, Material.DEEPSLATE_TILES);
+            }
+        }
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -17; dz <= -15; dz++) {
+                setBlock(w, cx + dx, baseY + 16, cz + dz, Material.DEEPSLATE_TILES);
+            }
+        }
+        setBlock(w, cx, baseY + 17, cz - 16, Material.GOLD_BLOCK);
+        setBlock(w, cx, baseY + 18, cz - 16, Material.END_ROD);
 
         // 西側：リアルタイム出撃掲示ボード（アーチ柱＆ソウルランタン）
         for (int dz = -6; dz <= 6; dz++) {
@@ -932,12 +1041,23 @@ public class ArenaBuilder {
             }
         }
 
-        // 外壁の古城アーチ＆蔦模様
+        // 外壁の古城アーチ＆垂れ下がる花ツタ装飾
         for (int d = -18; d <= 18; d += 6) {
             setPillar(w, cx - half, baseY + 1, baseY + 9, cz + d, Material.STONE_BRICK_WALL);
             setPillar(w, cx + half, baseY + 1, baseY + 9, cz + d, Material.STONE_BRICK_WALL);
             setPillar(w, cx + d, baseY + 1, baseY + 9, cz - half, Material.STONE_BRICK_WALL);
             setPillar(w, cx + d, baseY + 1, baseY + 9, cz + half, Material.STONE_BRICK_WALL);
+            // 内側へ垂れ下がるツツジ花ツタ＆光源
+            for (int ly = baseY + 6; ly <= baseY + 9; ly++) {
+                setBlock(w, cx - half + 1, ly, cz + d, Material.FLOWERING_AZALEA_LEAVES);
+                setBlock(w, cx + half - 1, ly, cz + d, Material.FLOWERING_AZALEA_LEAVES);
+                setBlock(w, cx + d, ly, cz - half + 1, Material.FLOWERING_AZALEA_LEAVES);
+                setBlock(w, cx + d, ly, cz + half - 1, Material.FLOWERING_AZALEA_LEAVES);
+            }
+            setHangingLantern(w, cx - half + 1, baseY + 5, cz + d, false);
+            setHangingLantern(w, cx + half - 1, baseY + 5, cz + d, false);
+            setHangingLantern(w, cx + d, baseY + 5, cz - half + 1, false);
+            setHangingLantern(w, cx + d, baseY + 5, cz + half - 1, false);
         }
 
         // 外周リング (|d| >= 15): 古代神殿の円柱＆空中遺跡アーチ (y >= baseY+9)
@@ -1051,6 +1171,11 @@ public class ArenaBuilder {
                 setBlock(w, px, y, pz, (y == baseY + 1 || y == baseY + 12) ? Material.CHISELED_DEEPSLATE : Material.POLISHED_BASALT);
             }
             setBlock(w, px, baseY + 6, pz, Material.SOUL_LANTERN);
+            // 柱頭ゴシック持ち送りアーチ（天井付近 y = baseY + 11）
+            setStair(w, px + 1, baseY + 11, pz, Material.DEEPSLATE_TILE_STAIRS, BlockFace.WEST, Stairs.Half.TOP);
+            setStair(w, px - 1, baseY + 11, pz, Material.DEEPSLATE_TILE_STAIRS, BlockFace.EAST, Stairs.Half.TOP);
+            setStair(w, px, baseY + 11, pz + 1, Material.DEEPSLATE_TILE_STAIRS, BlockFace.NORTH, Stairs.Half.TOP);
+            setStair(w, px, baseY + 11, pz - 1, Material.DEEPSLATE_TILE_STAIRS, BlockFace.SOUTH, Stairs.Half.TOP);
         }
 
         int[][] crypts = {{-19, -11}, {-19, 11}, {19, -11}, {19, 11}};
@@ -1128,15 +1253,26 @@ public class ArenaBuilder {
             }
         }
 
-        // 上空の黒曜石リブアーチ (y = baseY + 10..12)
+        // 上空の黒曜石リブアーチ＆吊り下げ溶岩の檻 (y = baseY + 10..12)
         for (int d = -20; d <= 20; d++) {
             int archY = baseY + 11 + (Math.abs(d) < 10 ? 1 : 0);
             setBlock(w, cx + d, archY, cz - 14, Material.RED_NETHER_BRICKS);
             setBlock(w, cx + d, archY, cz + 14, Material.RED_NETHER_BRICKS);
+            setBlock(w, cx - 14, archY, cz + d, Material.RED_NETHER_BRICKS);
+            setBlock(w, cx + 14, archY, cz + d, Material.RED_NETHER_BRICKS);
             if (Math.abs(d) % 8 == 0) {
                 setHangingLantern(w, cx + d, archY - 1, cz - 14, true);
                 setHangingLantern(w, cx + d, archY - 1, cz + 14, true);
             }
+        }
+        // 外壁上部の黒曜石スパイク（牙）
+        for (int d = -18; d <= 18; d += 6) {
+            setPillar(w, cx + d, baseY + 11, baseY + 13, cz - half, Material.OBSIDIAN);
+            setPillar(w, cx + d, baseY + 11, baseY + 13, cz + half, Material.OBSIDIAN);
+            setPillar(w, cx - half, baseY + 11, baseY + 13, cz + d, Material.OBSIDIAN);
+            setPillar(w, cx + half, baseY + 11, baseY + 13, cz + d, Material.OBSIDIAN);
+            setBlock(w, cx + d, baseY + 14, cz - half, Material.GILDED_BLACKSTONE);
+            setBlock(w, cx + d, baseY + 14, cz + half, Material.GILDED_BLACKSTONE);
         }
 
         // 外周の篝火台
@@ -1190,7 +1326,7 @@ public class ArenaBuilder {
             setBlock(w, ox, baseY + 10, oz, Material.END_ROD);
         }
 
-        // 頭上に浮かぶ二重星界リング（y = baseY + 10 / baseY + 12）
+        // 頭上に浮かぶ二重星界リング（y = baseY + 10 / baseY + 12）＋4隅の浮遊多面体クリスタル
         for (int dx = -14; dx <= 14; dx++) {
             for (int dz = -14; dz <= 14; dz++) {
                 int r2 = dx * dx + dz * dz;
@@ -1200,6 +1336,19 @@ public class ArenaBuilder {
                     setBlock(w, cx + dx, baseY + 12, cz + dz, ((dx + dz) & 1) == 0 ? Material.PURPUR_PILLAR : Material.END_ROD);
                 }
             }
+        }
+        int[][] shards = {{-14, -14}, {14, -14}, {-14, 14}, {14, 14}};
+        for (int[] sh : shards) {
+            int sx = cx + sh[0], sz = cz + sh[1];
+            setBlock(w, sx, baseY + 10, sz, Material.END_ROD);
+            setBlock(w, sx, baseY + 11, sz, Material.AMETHYST_BLOCK);
+            setBlock(w, sx, baseY + 12, sz, Material.SEA_LANTERN);
+            setBlock(w, sx + 1, baseY + 12, sz, Material.PURPLE_STAINED_GLASS);
+            setBlock(w, sx - 1, baseY + 12, sz, Material.PURPLE_STAINED_GLASS);
+            setBlock(w, sx, baseY + 12, sz + 1, Material.PURPLE_STAINED_GLASS);
+            setBlock(w, sx, baseY + 12, sz - 1, Material.PURPLE_STAINED_GLASS);
+            setBlock(w, sx, baseY + 13, sz, Material.AMETHYST_BLOCK);
+            setBlock(w, sx, baseY + 14, sz, Material.END_ROD);
         }
 
         registerArenaCoords(ArenaType.FORBIDDEN_ALTAR, w, cx, baseY, cz);
@@ -1247,15 +1396,22 @@ public class ArenaBuilder {
                 setBlock(w, cx + dx, y, cz - 22, backMat);
             }
         }
-        // 玉座の巨大な角
+        // 玉座の巨大な角＆背後ステンドグラス魔紋のバックライト
+        for (int y = baseY + 6; y <= baseY + 9; y++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                setBlock(w, cx + dx, y, cz - 23, Material.SHROOMLIGHT);
+            }
+        }
         for (int h = 0; h < 6; h++) {
             setBlock(w, cx - 4 - h, baseY + 7 + h, cz - 21, Material.CRYING_OBSIDIAN);
             setBlock(w, cx + 4 + h, baseY + 7 + h, cz - 21, Material.CRYING_OBSIDIAN);
+            setBlock(w, cx - 5 - h, baseY + 5 + h, cz - 22, Material.RED_NETHER_BRICKS);
+            setBlock(w, cx + 5 + h, baseY + 5 + h, cz - 22, Material.RED_NETHER_BRICKS);
         }
         setBlock(w, cx - 6, baseY + 2, cz - 16, Material.SOUL_CAMPFIRE);
         setBlock(w, cx + 6, baseY + 2, cz - 16, Material.SOUL_CAMPFIRE);
 
-        // 東西の黒曜リブ柱＆空中大アーチ (y = baseY + 14..16)
+        // 東西の黒曜リブ柱＆空中大アーチ＋吊りソウル炎シャンデリア (y = baseY + 14..16)
         for (int dz : new int[]{-15, -5, 5, 15}) {
             for (int sx : new int[]{-21, 21}) {
                 setPillar(w, cx + sx, baseY + 1, baseY + 13, cz + dz, Material.CRYING_OBSIDIAN);
@@ -1265,6 +1421,10 @@ public class ArenaBuilder {
                 int ay = baseY + 14 + (Math.abs(dx) <= 10 ? 1 : 0);
                 setBlock(w, cx + dx, ay, cz + dz, Material.POLISHED_BLACKSTONE_BRICKS);
             }
+            setBlock(w, cx, baseY + 14, cz + dz, Material.IRON_BARS);
+            setBlock(w, cx, baseY + 13, cz + dz, Material.SHROOMLIGHT);
+            setHangingLantern(w, cx - 1, baseY + 13, cz + dz, true);
+            setHangingLantern(w, cx + 1, baseY + 13, cz + dz, true);
         }
 
         // 光る守護クリスタル台座4基
