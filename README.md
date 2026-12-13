@@ -35,9 +35,14 @@
 | サーバーソフト | **Paper** (1.21.1 〜 26.1.2) |
 | Java | **Java 21** 以上 |
 
-1. ビルド済み `target/IsekaiJinro.jar` をサーバーの `plugins/` フォルダに入れる
+1. [GitHub Releases](https://github.com/fuhei0624/isekai-jinrou/releases/latest) から最新の `IsekaiJinro.jar` をダウンロードし、サーバーの `plugins/` フォルダに入れる
 2. サーバー起動後、OP権限で **`/setupworld`** を実行
 3. **`/gameconfig`** で役職・時間を設定し、「ゲーム開始」をクリック！
+
+```bash
+# Linux サーバー（Oracle Cloud 等）から最新版を直接ダウンロードする場合
+curl -L -o plugins/IsekaiJinro.jar https://github.com/fuhei0624/isekai-jinrou/releases/latest/download/IsekaiJinro.jar
+```
 
 ---
 
