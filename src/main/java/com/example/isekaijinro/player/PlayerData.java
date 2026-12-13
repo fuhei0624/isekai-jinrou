@@ -10,6 +10,7 @@ public class PlayerData {
     private int emeralds;
     private boolean isAlive;
     private boolean participating;
+    private boolean spectatorPreferred;
     private Location roomLocation;
     private String discordId;
 
@@ -31,6 +32,7 @@ public class PlayerData {
         this.emeralds = 0;
         this.isAlive = true;
         this.participating = false;
+        this.spectatorPreferred = false;
         this.rank = "E";
         this.contributionPoints = 0;
         this.lastLobbyReturnTime = 0L;
@@ -49,6 +51,8 @@ public class PlayerData {
     public void setAlive(boolean alive) { isAlive = alive; }
     public boolean isParticipating() { return participating; }
     public void setParticipating(boolean participating) { this.participating = participating; }
+    public boolean isSpectatorPreferred() { return spectatorPreferred; }
+    public void setSpectatorPreferred(boolean spectatorPreferred) { this.spectatorPreferred = spectatorPreferred; }
     public Location getRoomLocation() { return roomLocation; }
     public void setRoomLocation(Location roomLocation) { this.roomLocation = roomLocation; }
     public String getDiscordId() { return discordId; }

@@ -68,7 +68,7 @@ public class MagicManager implements Listener {
 
         boolean success = castMagic(player, itemName);
         if (success) {
-            pCooldowns.put(itemName, currentTime + 15000);
+            pCooldowns.put(itemName, currentTime + 18000);
         }
     }
 
@@ -96,7 +96,7 @@ public class MagicManager implements Listener {
 
         if (magicName.equals("回復の魔法")) {
             double maxHealth = AttributeUtil.getMaxHealth(player);
-            double healAmount = 8.0 * mult;
+            double healAmount = 7.0 * mult;
             player.setHealth(Math.min(player.getHealth() + healAmount, maxHealth));
             player.getWorld().spawnParticle(Particle.HEART, player.getLocation().add(0, 1, 0), 20, 0.5, 0.5, 0.5);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f);
@@ -126,7 +126,9 @@ public class MagicManager implements Listener {
         }
 
         for (LivingEntity target : targets) {
-            double baseDamage = 9.0 * mult;
+            double baseDamage = 6.5 * mult;
+            if (target instanceof Player) baseDamage *= 0.65;
+            double ccDamage = (target instanceof Player ? 3.5 : 5.0) * mult;
             String element = getTargetElement(target);
 
             switch (magicName) {
@@ -160,13 +162,13 @@ public class MagicManager implements Listener {
                     target.setFireTicks(100);
                 }
                 case "砂漠化の魔法" -> {
-                    target.damage(5.0 * mult, player);
+                    target.damage(ccDamage, player);
                     target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 100, 3));
                     target.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, 100, 1));
                     target.getWorld().spawnParticle(Particle.FALLING_DUST, target.getLocation().add(0, 1, 0), 20, Bukkit.createBlockData(Material.SAND));
                 }
                 case "静寂の魔法" -> {
-                    target.damage(5.5 * mult, player);
+                    target.damage(ccDamage, player);
                     target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 3));
                     target.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 80, 1));
                     target.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 80, 0));

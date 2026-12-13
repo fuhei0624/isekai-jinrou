@@ -204,11 +204,11 @@ public class GuildAppraiserManager implements Listener {
         }
 
         // BRONZE
-        if (roll < 25) {
+        if (roll < 6) {
             player.getInventory().addItem(ShopManager.createMagicStone(1));
-            data.addEmeralds(600);
-            player.sendMessage(Component.text("📦 【鑑定成功】600E ＋ 魔石×1 を獲得！", NamedTextColor.LIGHT_PURPLE));
-        } else if (roll < 45) {
+            data.addEmeralds(400);
+            player.sendMessage(Component.text("📦 【鑑定成功・大当たり】400E ＋ 魔石×1 を獲得！", NamedTextColor.LIGHT_PURPLE));
+        } else if (roll < 30) {
             ItemStack pot = new ItemStack(Material.POTION);
             if (pot.getItemMeta() instanceof PotionMeta pm) {
                 pm.setBasePotionType(PotionType.STRONG_HEALING);
@@ -216,13 +216,23 @@ public class GuildAppraiserManager implements Listener {
                 pot.setItemMeta(pm);
             }
             player.getInventory().addItem(pot);
-            data.addEmeralds(500);
-            player.sendMessage(Component.text("📦 【鑑定成功】500E ＋ 回復ポーションを獲得！", NamedTextColor.GREEN));
-        } else if (roll < 58) {
+            data.addEmeralds(400);
+            player.sendMessage(Component.text("📦 【鑑定成功】400E ＋ 回復ポーションを獲得！", NamedTextColor.GREEN));
+        } else if (roll < 45) {
+            ItemStack pot = new ItemStack(Material.POTION);
+            if (pot.getItemMeta() instanceof PotionMeta pm) {
+                pm.setBasePotionType(PotionType.STRONG_SWIFTNESS);
+                pm.displayName(Component.text("俊足ポーション", NamedTextColor.LIGHT_PURPLE));
+                pot.setItemMeta(pm);
+            }
+            player.getInventory().addItem(pot);
+            data.addEmeralds(400);
+            player.sendMessage(Component.text("📦 【鑑定成功】400E ＋ 俊足ポーションを獲得！", NamedTextColor.AQUA));
+        } else if (roll < 56) {
             player.getInventory().addItem(ArtifactManager.createFlare());
             player.sendMessage(Component.text("📦 【鑑定成功】🔦 発光フレアを獲得！", NamedTextColor.YELLOW));
         } else {
-            int eme = 600 + rng.nextInt(701);
+            int eme = 500 + rng.nextInt(501);
             data.addEmeralds(eme);
             player.sendMessage(Component.text("📦 【鑑定成功】" + eme + "E を獲得！", NamedTextColor.AQUA));
         }

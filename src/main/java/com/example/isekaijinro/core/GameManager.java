@@ -1,6 +1,7 @@
 package com.example.isekaijinro.core;
 
 import com.example.isekaijinro.IsekaiJinroPlugin;
+import com.example.isekaijinro.comm.SpectatorCompassManager;
 import com.example.isekaijinro.player.PlayerData;
 import com.example.isekaijinro.player.PlayerManager;
 import com.example.isekaijinro.role.DemonActionManager;
@@ -21,12 +22,15 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
 
+import java.util.Random;
+
 public class GameManager {
     private final IsekaiJinroPlugin plugin;
     private final PlayerManager playerManager;
     private GameState currentState;
     private final TimeManager timeManager;
 
+    private boolean autoRoleBalance = true;
     private int demonCount = 1;
     private int madmanCount = 0;
     private int homunculusChance = 0;
@@ -50,6 +54,32 @@ public class GameManager {
         this.timeManager = new TimeManager(plugin, this);
     }
 
+    public int countEligiblePlayers() {
+        return playerManager.countEligiblePlayers();
+    }
+
+    public int computeEffectiveDemonCount(int playerCount) {
+        if (autoRoleBalance) {
+            return Math.max(1, (int) Math.round(playerCount / 5.0));
+        }
+        return Math.min(demonCount, Math.max(1, playerCount));
+    }
+
+    public int computeEffectiveMadmanCount(int playerCount) {
+        if (autoRoleBalance) {
+            return playerCount >= 6 ? Math.max(1, playerCount / 9) : 0;
+        }
+        return madmanCount;
+    }
+
+    public int computeEffectiveHomunculusCount(int playerCount) {
+        if (autoRoleBalance) {
+            if (playerCount < 8) return 0;
+            return playerCount >= 24 ? 2 : 1;
+        }
+        return (homunculusChance > 0 && new Random().nextInt(100) < homunculusChance) ? 1 : 0;
+    }
+
     public void startGame() {
         if (currentState != GameState.WAITING) return;
 
@@ -62,25 +92,35 @@ public class GameManager {
 
         cleanupActiveSystems();
         playerManager.resetAll();
-        playerManager.assignRoles(demonCount, madmanCount, homunculusChance);
+
+        int eligible = Math.max(1, playerManager.countEligiblePlayers());
+        int demons = computeEffectiveDemonCount(eligible);
+        int madmen = computeEffectiveMadmanCount(eligible);
+        int homunculi = computeEffectiveHomunculusCount(eligible);
+        playerManager.assignRoles(demons, madmen, homunculi);
 
         int count = Math.max(1, playerManager.getParticipatingPlayers().size());
         this.guildGauge = 0;
-        this.guildGaugeTarget = Math.max(100, count * 35);
+        this.guildGaugeTarget = Math.max(100, 70 + count * 18);
         this.gameStartMillis = System.currentTimeMillis();
         this.currentDay = 1;
         this.currentState = GameState.DAY;
 
-        // 全員ロビーへ＆サバイバル＆体力全快＆残留ポーション全解除
+        // 参加者をロビーへ＆サバイバル化（観戦予約プレイヤーは観戦維持）
         Location lobby = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getLobbySpawn() : null;
         for (Player p : Bukkit.getOnlinePlayers()) {
-            p.setGameMode(GameMode.SURVIVAL);
-            p.setHealth(AttributeUtil.getMaxHealth(p));
-            p.setFoodLevel(20);
+            PlayerData pd = playerManager.getPlayerData(p.getUniqueId());
             for (var effect : p.getActivePotionEffects()) {
                 p.removePotionEffect(effect.getType());
             }
             if (lobby != null) p.teleport(lobby);
+            if (pd != null && pd.isSpectatorPreferred()) {
+                p.setGameMode(GameMode.SPECTATOR);
+                continue;
+            }
+            p.setGameMode(GameMode.SURVIVAL);
+            p.setHealth(AttributeUtil.getMaxHealth(p));
+            p.setFoodLevel(20);
             p.sendMessage(Component.text("🛡 開始45秒間は安全保護タイムです（PvP・暗殺無効）", NamedTextColor.AQUA));
         }
 
@@ -98,7 +138,13 @@ public class GameManager {
 
         Location lobby = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getLobbySpawn() : null;
         for (Player p : Bukkit.getOnlinePlayers()) {
-            if (p.getGameMode() == GameMode.SPECTATOR) p.setGameMode(GameMode.SURVIVAL);
+            PlayerData pd = playerManager.getPlayerData(p.getUniqueId());
+            if (pd != null && pd.isSpectatorPreferred()) {
+                p.setGameMode(GameMode.SPECTATOR);
+                p.getInventory().setItem(0, SpectatorCompassManager.createSpectatorCompass());
+            } else if (p.getGameMode() == GameMode.SPECTATOR) {
+                p.setGameMode(GameMode.SURVIVAL);
+            }
             if (lobby != null) p.teleport(lobby);
         }
     }
@@ -241,7 +287,6 @@ public class GameManager {
             color = NamedTextColor.LIGHT_PURPLE;
         }
 
-        // 役職の答え合わせメッセージを作成
         StringBuilder roleReveal = new StringBuilder("【役職公開】 ");
         for (PlayerData d : playerManager.getParticipatingPlayers()) {
             Player p = Bukkit.getPlayer(d.getUuid());
@@ -259,14 +304,20 @@ public class GameManager {
         new BukkitRunnable() {
             @Override
             public void run() {
+                currentDay = 1;
+                playerManager.resetAll();
                 Location lobby = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getLobbySpawn() : null;
                 for (Player p : Bukkit.getOnlinePlayers()) {
                     p.sendMessage(Component.text("新しいゲームの受付を開始します！(/gameconfig)", NamedTextColor.AQUA));
-                    if (p.getGameMode() == GameMode.SPECTATOR) p.setGameMode(GameMode.SURVIVAL);
+                    PlayerData pd = playerManager.getPlayerData(p.getUniqueId());
+                    if (pd != null && pd.isSpectatorPreferred()) {
+                        p.setGameMode(GameMode.SPECTATOR);
+                        p.getInventory().setItem(0, SpectatorCompassManager.createSpectatorCompass());
+                    } else if (p.getGameMode() == GameMode.SPECTATOR) {
+                        p.setGameMode(GameMode.SURVIVAL);
+                    }
                     if (lobby != null) p.teleport(lobby);
                 }
-                currentDay = 1;
-                playerManager.resetAll();
             }
         }.runTaskLater(plugin, 160L);
     }
@@ -293,11 +344,16 @@ public class GameManager {
     public GameState getCurrentState() { return currentState; }
     public void setCurrentState(GameState currentState) { this.currentState = currentState; }
 
+    public boolean isAutoRoleBalance() { return autoRoleBalance; }
+    public void toggleAutoRoleBalance() { autoRoleBalance = !autoRoleBalance; }
+
     public int getDemonCount() { return demonCount; }
-    public void cycleDemonCount() { demonCount = demonCount >= 3 ? 1 : demonCount + 1; }
+    public void cycleDemonCount() { demonCount = demonCount >= 12 ? 1 : demonCount + 1; }
+    public void adjustDemonCount(int delta) { demonCount = Math.max(1, Math.min(12, demonCount + delta)); }
 
     public int getMadmanCount() { return madmanCount; }
-    public void cycleMadmanCount() { madmanCount = madmanCount >= 2 ? 0 : madmanCount + 1; }
+    public void cycleMadmanCount() { madmanCount = madmanCount >= 6 ? 0 : madmanCount + 1; }
+    public void adjustMadmanCount(int delta) { madmanCount = Math.max(0, Math.min(6, madmanCount + delta)); }
 
     public int getHomunculusChance() { return homunculusChance; }
     public void cycleHomunculusChance() {

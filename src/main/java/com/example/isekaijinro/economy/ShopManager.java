@@ -142,13 +142,13 @@ public class ShopManager implements Listener {
         inv.setItem(42, createSpecialShopItem(Material.FLOWER_BANNER_PATTERN, "【占い】真実の巻物", 15000, 2, "C"));
         inv.setItem(43, createSpecialShopItem(Material.FEATHER, "【復活】不死鳥の羽", 22000, 3, "B"));
 
-        // 魔法（ランク倍率対応）
-        inv.setItem(45, createMagic(Material.WILD_ARMOR_TRIM_SMITHING_TEMPLATE, "旋風の魔法", 8000, "風ダメージ＋打ち上げ"));
-        inv.setItem(46, createMagic(Material.COAST_ARMOR_TRIM_SMITHING_TEMPLATE, "津波の魔法", 8000, "水ダメージ＋ドットダメージ"));
-        inv.setItem(47, createMagic(Material.RIB_ARMOR_TRIM_SMITHING_TEMPLATE, "爆発の魔法", 8000, "火ダメージ＋炎上＋爆発"));
-        inv.setItem(48, createMagic(Material.DUNE_ARMOR_TRIM_SMITHING_TEMPLATE, "砂漠化の魔法", 10000, "水分強奪(スロウ＆ドット)"));
-        inv.setItem(49, createMagic(Material.SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE, "静寂の魔法", 12000, "一定時間 鈍足・弱体化・暗闇"));
-        inv.setItem(50, createMagic(Material.TIDE_ARMOR_TRIM_SMITHING_TEMPLATE, "回復の魔法", 12000, "体力を大幅に回復"));
+        // 魔法（ランクC〜A解放・ランク倍率対応）
+        inv.setItem(45, createMagic(Material.WILD_ARMOR_TRIM_SMITHING_TEMPLATE, "旋風の魔法", 12000, "C", 2, "風ダメージ＋打ち上げ"));
+        inv.setItem(46, createMagic(Material.COAST_ARMOR_TRIM_SMITHING_TEMPLATE, "津波の魔法", 12000, "C", 2, "水ダメージ＋ドットダメージ"));
+        inv.setItem(47, createMagic(Material.RIB_ARMOR_TRIM_SMITHING_TEMPLATE, "爆発の魔法", 12000, "C", 2, "火ダメージ＋炎上＋爆発"));
+        inv.setItem(48, createMagic(Material.DUNE_ARMOR_TRIM_SMITHING_TEMPLATE, "砂漠化の魔法", 18000, "B", 3, "水分強奪(スロウ＆ドット)"));
+        inv.setItem(49, createMagic(Material.SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE, "静寂の魔法", 24000, "A", 4, "一定時間 鈍足・弱体化・暗闇"));
+        inv.setItem(50, createMagic(Material.TIDE_ARMOR_TRIM_SMITHING_TEMPLATE, "回復の魔法", 18000, "B", 3, "体力を大幅に回復"));
 
         // サブショップ切替＆基本消耗品
         inv.setItem(51, createNavButton(Material.CHEST, "📦 消耗品・偵察ショップへ", "ポーション・パール・盾・偵察アイテムはこちら"));
@@ -319,15 +319,15 @@ public class ShopManager implements Listener {
         return item;
     }
 
-    private ItemStack createMagic(Material material, String name, int price, String desc) {
+    private ItemStack createMagic(Material material, String name, int price, String reqRank, int stones, String desc) {
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
             meta.displayName(Component.text(name, NamedTextColor.LIGHT_PURPLE));
             meta.lore(List.of(
                     Component.text("価格: " + price + "E", NamedTextColor.AQUA),
-                    Component.text("必要ランク: E (ランクに応じて威力上昇)", NamedTextColor.GOLD),
-                    Component.text("必要素材: 魔石 ×1", NamedTextColor.LIGHT_PURPLE),
+                    Component.text("必要ランク: " + reqRank + " (ランクに応じて威力上昇)", NamedTextColor.GOLD),
+                    Component.text("必要素材: 魔石 ×" + stones, NamedTextColor.LIGHT_PURPLE),
                     Component.text(desc, NamedTextColor.GRAY)
             ));
             item.setItemMeta(meta);
@@ -408,8 +408,14 @@ public class ShopManager implements Listener {
         } else if (itemName.equals("【復活】不死鳥の羽")) {
             price = 22000; requiredStones = 3; reqRank = "B"; giveItem = ArtifactManager.createPhoenixFeather();
         } else if (itemName.contains("魔法")) {
-            price = (itemName.contains("回復") || itemName.contains("静寂")) ? 12000 : (itemName.contains("砂漠") ? 10000 : 8000);
-            requiredStones = 1; reqRank = "E"; giveItem = ItemKeyUtil.tag(new ItemStack(clickedItem.getType()), ItemKeyUtil.MAGIC_SPELL);
+            if (itemName.contains("静寂")) {
+                price = 24000; requiredStones = 4; reqRank = "A";
+            } else if (itemName.contains("回復") || itemName.contains("砂漠")) {
+                price = 18000; requiredStones = 3; reqRank = "B";
+            } else {
+                price = 12000; requiredStones = 2; reqRank = "C";
+            }
+            giveItem = ItemKeyUtil.tag(new ItemStack(clickedItem.getType()), ItemKeyUtil.MAGIC_SPELL);
         } else if (itemName.contains("木")) {
             price = itemName.contains("斧") ? 1300 : (itemName.contains("防具") ? 1600 : 1000);
             reqRank = "E"; giveItem = clickedItem.clone();
@@ -461,7 +467,7 @@ public class ShopManager implements Listener {
             } else {
                 ItemMeta meta = giveItem.getItemMeta();
                 meta.displayName(Component.text(itemName, itemName.contains("魔法") ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.WHITE));
-                if (itemName.contains("魔法")) meta.lore(List.of(Component.text("右クリックで発動 (CT: 15秒)", NamedTextColor.GRAY)));
+                if (itemName.contains("魔法")) meta.lore(List.of(Component.text("右クリックで発動 (CT: 18秒)", NamedTextColor.GRAY)));
                 else meta.lore(null);
                 giveItem.setItemMeta(meta);
                 player.getInventory().addItem(giveItem);

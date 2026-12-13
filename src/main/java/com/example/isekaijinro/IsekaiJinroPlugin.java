@@ -126,7 +126,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
             if (getCommand(c) != null) getCommand(c).setExecutor(this::onAnyCommand);
         }
 
-        getLogger().info("異世界冒険者×人狼 v2.2.1 プラグインが有効になりました！");
+        getLogger().info("異世界冒険者×人狼 v2.3.0 プラグインが有効になりました！");
     }
 
     @Override
@@ -196,7 +196,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
             case "quests" -> questBoardGUI.open(player);
             case "ledger" -> investigationLedger.openLedgerGUI(player);
             case "darkmarket" -> darkMarketManager.openDarkMarket(player);
-            case "spectate" -> spectatorCompassManager.openMenu(player);
+            case "spectate" -> spectatorCompassManager.handleSpectateCommand(player, gameManager);
             case "triggerinvasion" -> {
                 if (!player.isOp()) return true;
                 worldInvasionManager.triggerInvasion();
@@ -309,7 +309,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
     private void spawnNpc(Player player, String name) {
         Villager v = (Villager) player.getWorld().spawnEntity(player.getLocation(), org.bukkit.entity.EntityType.VILLAGER);
         v.customName(Component.text(name, NamedTextColor.GREEN));
-        v.setCustomNameVisible(true);
+        v.setCustomNameVisible(false);
         v.setAI(false);
         v.setInvulnerable(true);
         v.setProfession(Villager.Profession.LIBRARIAN);

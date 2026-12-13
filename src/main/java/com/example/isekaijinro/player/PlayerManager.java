@@ -1,6 +1,7 @@
 package com.example.isekaijinro.player;
 
 import com.example.isekaijinro.comm.CommunicationManager;
+import com.example.isekaijinro.comm.SpectatorCompassManager;
 import com.example.isekaijinro.role.DemonActionManager;
 import com.example.isekaijinro.role.MadmanActionManager;
 import com.example.isekaijinro.role.Role;
@@ -8,6 +9,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -37,6 +39,16 @@ public class PlayerManager {
         return list;
     }
 
+    public int countEligiblePlayers() {
+        int count = 0;
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            addPlayer(p);
+            PlayerData d = getPlayerData(p.getUniqueId());
+            if (d != null && !d.isSpectatorPreferred()) count++;
+        }
+        return count;
+    }
+
     public void resetAll() {
         for (PlayerData data : playerDataMap.values()) {
             data.setRole(Role.ADVENTURER);
@@ -54,18 +66,28 @@ public class PlayerManager {
         }
     }
 
-    public void assignRoles(int demonCount, int madmanCount, int homunculusChance) {
+    public void assignRoles(int demonCount, int madmanCount, int homunculusCount) {
         List<PlayerData> participants = new ArrayList<>();
         for (Player p : Bukkit.getOnlinePlayers()) {
             addPlayer(p);
             p.getInventory().clear();
             PlayerData data = getPlayerData(p.getUniqueId());
-            data.setParticipating(true);
-            data.setAlive(true);
             data.setRank("E");
             data.addPoints(-data.getContributionPoints());
             data.removeEmeralds(data.getEmeralds());
             data.resetMatchStats();
+
+            if (data.isSpectatorPreferred()) {
+                data.setParticipating(false);
+                data.setAlive(false);
+                p.setGameMode(GameMode.SPECTATOR);
+                p.getInventory().setItem(0, SpectatorCompassManager.createSpectatorCompass());
+                p.sendMessage(Component.text("👁 観戦専設定のため観戦モードで開始しました。（/spectate で解除可能）", NamedTextColor.GRAY));
+                continue;
+            }
+
+            data.setParticipating(true);
+            data.setAlive(true);
             data.addEmeralds(500); // 初期所持金 500E
             participants.add(data);
         }
@@ -74,7 +96,7 @@ public class PlayerManager {
 
         int demonsAssigned = 0;
         int madmenAssigned = 0;
-        boolean homunculusAssigned = homunculusChance > 0 && new Random().nextInt(100) < homunculusChance;
+        int homunculiAssigned = 0;
 
         List<String> demonNames = new ArrayList<>();
 
@@ -102,9 +124,9 @@ public class PlayerManager {
                 player.getInventory().addItem(MadmanActionManager.createSmokeBomb());
                 player.getInventory().addItem(MadmanActionManager.createFakeBarrel());
                 player.getInventory().addItem(MadmanActionManager.createSnareTrap());
-            } else if (homunculusAssigned) {
+            } else if (homunculiAssigned < homunculusCount) {
                 data.setRole(Role.HOMUNCULUS);
-                homunculusAssigned = false;
+                homunculiAssigned++;
                 sendRoleNotification(player, Role.HOMUNCULUS, NamedTextColor.LIGHT_PURPLE,
                         "どちらの陣営が決着しても生き残れば単独勝利！遺体樽漁りで稼げ！");
             } else {

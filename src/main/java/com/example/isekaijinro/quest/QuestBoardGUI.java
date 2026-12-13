@@ -149,7 +149,7 @@ public class QuestBoardGUI implements Listener {
             case NIGHT_BOUNTY -> Material.NETHER_STAR;
         };
 
-        boolean occupied = questManager.isArenaOccupied(q.arenaType);
+        boolean occupied = !questManager.hasFreeArenaSlot(q.arenaType);
         ActiveQuest runningHere = questManager.getBoardActiveQuest(q.id);
         String statusLine;
         if (runningHere != null && runningHere.isInProgress()) {
@@ -157,7 +157,7 @@ public class QuestBoardGUI implements Listener {
         } else if (runningHere != null) {
             statusLine = "🟢 出発準備中（クリックで合流！）";
         } else if (occupied) {
-            statusLine = "🔴 別クエストが同アリーナを使用中";
+            statusLine = "🔴 同種アリーナ全ウィング満員";
         } else {
             statusLine = "🟢 受注可能（クリックで出発）";
         }

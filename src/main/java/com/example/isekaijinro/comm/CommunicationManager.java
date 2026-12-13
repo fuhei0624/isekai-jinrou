@@ -46,6 +46,7 @@ public class CommunicationManager implements Listener {
 
     private final Map<UUID, Long> signalCooldowns = new HashMap<>();
     private final Map<UUID, String> pendingTargetMode = new HashMap<>();
+    private final Map<UUID, Integer> targetSelectorPages = new HashMap<>();
     private final Set<UUID> activeDisplays = new HashSet<>();
 
     private record ShareEntry(UUID owner, String text, long expireMillis) {}
@@ -237,13 +238,28 @@ public class CommunicationManager implements Listener {
     }
 
     private void openTargetSelector(Player player, String modeLabel) {
-        pendingTargetMode.put(player.getUniqueId(), modeLabel);
-        Inventory inv = Bukkit.createInventory(null, 54, Component.text(GUI_TARGET_PREFIX + modeLabel));
+        openTargetSelector(player, modeLabel, 0);
+    }
 
-        int idx = 0;
+    private void openTargetSelector(Player player, String modeLabel, int requestedPage) {
+        pendingTargetMode.put(player.getUniqueId(), modeLabel);
+        List<Player> targets = new ArrayList<>();
         for (Player target : Bukkit.getOnlinePlayers()) {
             if (target.equals(player) || target.getGameMode() == GameMode.SPECTATOR) continue;
-            if (idx >= 45) break;
+            targets.add(target);
+        }
+
+        int perPage = 45;
+        int totalPages = Math.max(1, (int) Math.ceil(targets.size() / (double) perPage));
+        int page = Math.max(0, Math.min(requestedPage, totalPages - 1));
+        targetSelectorPages.put(player.getUniqueId(), page);
+
+        Inventory inv = Bukkit.createInventory(null, 54, Component.text(GUI_TARGET_PREFIX + modeLabel));
+        int start = page * perPage;
+        int end = Math.min(start + perPage, targets.size());
+        int idx = 0;
+        for (int i = start; i < end; i++) {
+            Player target = targets.get(i);
             ItemStack head = new ItemStack(Material.PLAYER_HEAD);
             SkullMeta meta = (SkullMeta) head.getItemMeta();
             if (meta != null) {
@@ -254,7 +270,13 @@ public class CommunicationManager implements Listener {
             }
             inv.setItem(idx++, head);
         }
-        inv.setItem(49, makeGuiItem(Material.ARROW, NamedTextColor.WHITE, "戻る", "メインメニューに戻る"));
+        if (page > 0) {
+            inv.setItem(45, makeGuiItem(Material.ARROW, NamedTextColor.AQUA, "◀ 前のページ", "前ページを表示"));
+        }
+        inv.setItem(49, makeGuiItem(Material.ARROW, NamedTextColor.WHITE, "戻る", "メインメニューに戻る (" + (page + 1) + "/" + totalPages + ")"));
+        if (page + 1 < totalPages) {
+            inv.setItem(53, makeGuiItem(Material.ARROW, NamedTextColor.AQUA, "次のページ ▶", "次ページを表示"));
+        }
         player.openInventory(inv);
     }
 
@@ -345,7 +367,18 @@ public class CommunicationManager implements Listener {
 
         // 対象選択サブメニュー
         if (itemName.equals("戻る")) {
+            pendingTargetMode.remove(player.getUniqueId());
             openMainMenu(player);
+            return;
+        }
+        if (itemName.equals("◀ 前のページ")) {
+            String curMode = pendingTargetMode.get(player.getUniqueId());
+            if (curMode != null) openTargetSelector(player, curMode, targetSelectorPages.getOrDefault(player.getUniqueId(), 0) - 1);
+            return;
+        }
+        if (itemName.equals("次のページ ▶")) {
+            String curMode = pendingTargetMode.get(player.getUniqueId());
+            if (curMode != null) openTargetSelector(player, curMode, targetSelectorPages.getOrDefault(player.getUniqueId(), 0) + 1);
             return;
         }
         String mode = pendingTargetMode.remove(player.getUniqueId());

@@ -7,8 +7,7 @@ import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.LivingEntity;
 
 /**
- * Paper 1.21.1 〜 26.1.2 互換の Attribute 解決・操作ヘルパー。
- * Registry.ATTRIBUTE による名前解決を優先し、取得できない場合のみ旧 Enum 定数へフォールバックする。
+ * Paper 26.4 / Java 25 向け Attribute 解決・操作ヘルパー。
  */
 public final class AttributeUtil {
 
@@ -16,11 +15,7 @@ public final class AttributeUtil {
 
     public static Attribute resolve(String registryKey, String legacyEnumName) {
         try {
-            Attribute attr = Registry.ATTRIBUTE.get(NamespacedKey.minecraft(registryKey));
-            if (attr != null) return attr;
-        } catch (Throwable ignored) {}
-        try {
-            return Attribute.valueOf(legacyEnumName);
+            return Registry.ATTRIBUTE.get(NamespacedKey.minecraft(registryKey));
         } catch (Throwable ignored) {}
         return null;
     }

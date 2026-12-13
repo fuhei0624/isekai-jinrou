@@ -55,7 +55,8 @@ public class QuestManager implements Listener {
     private final Map<UUID, Location> spawnedQuestMobs = new HashMap<>();
     private final Map<Location, BukkitTask> pendingCountdowns = new HashMap<>();
     private final Map<UUID, BossBar> activeBossBars = new HashMap<>();
-    private final Map<ArenaType, Location> occupiedArenas = new EnumMap<>(ArenaType.class);
+    private final Map<String, Location> occupiedArenaSlots = new HashMap<>();
+    private final Map<Location, Integer> questAssignedSlot = new HashMap<>();
 
     private final File dataFile;
 
@@ -79,8 +80,33 @@ public class QuestManager implements Listener {
         spawnedQuestMobs.put(mobId, signLoc);
     }
 
+    private String slotKey(ArenaType type, int index) {
+        return type.name() + "#" + index;
+    }
+
+    public int findFreeArenaSlot(ArenaType type) {
+        int total = Math.max(1, arenaBuilder.getArenaSlotCount(type));
+        for (int i = 0; i < total; i++) {
+            if (!occupiedArenaSlots.containsKey(slotKey(type, i))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public boolean hasFreeArenaSlot(ArenaType type) {
+        return findFreeArenaSlot(type) >= 0;
+    }
+
     public boolean isArenaOccupied(ArenaType type) {
-        return occupiedArenas.containsKey(type);
+        return occupiedArenaSlots.containsKey(slotKey(type, 0));
+    }
+
+    private void releaseArenaSlot(Location signLoc, ArenaType type) {
+        Integer idx = questAssignedSlot.remove(signLoc);
+        if (idx != null) {
+            occupiedArenaSlots.remove(slotKey(type, idx), signLoc);
+        }
     }
 
     public List<ActiveQuest> getRunningQuests() {
@@ -122,12 +148,9 @@ public class QuestManager implements Listener {
 
         Location vLoc = getBoardVirtualSignLoc(qData.id);
         ActiveQuest existing = activeQuests.get(vLoc);
-        if ((existing == null || !existing.isInProgress()) && isArenaOccupied(qData.arenaType)) {
-            Location occ = occupiedArenas.get(qData.arenaType);
-            if (!vLoc.equals(occ)) {
-                player.sendMessage(Component.text("⚠ このアリーナ（「" + qData.arenaType.getDisplayName() + "」）は別パーティが使用中です！", NamedTextColor.RED));
-                return;
-            }
+        if ((existing == null || !existing.isInProgress()) && !pendingCountdowns.containsKey(vLoc) && !hasFreeArenaSlot(qData.arenaType)) {
+            player.sendMessage(Component.text("⚠ このアリーナ（「" + qData.arenaType.getDisplayName() + "」）は全ウィング満員です！", NamedTextColor.RED));
+            return;
         }
 
         ActiveQuest aq = activeQuests.computeIfAbsent(vLoc, k ->
@@ -140,7 +163,8 @@ public class QuestManager implements Listener {
         if (aq.isInProgress()) {
             player.sendMessage(Component.text("進行中のクエスト「" + qData.title + "」に乱入しました！", NamedTextColor.LIGHT_PURPLE));
             if (qData.type != QuestType.COLLAPSE_RUN) {
-                Location teleportLoc = resolvePlayerSpawn(qData);
+                int slotIdx = questAssignedSlot.getOrDefault(vLoc, 0);
+                Location teleportLoc = resolvePlayerSpawn(qData, slotIdx);
                 if (teleportLoc != null) player.teleport(teleportLoc);
             }
             gimmickEngine.onLateJoin(player, aq);
@@ -177,31 +201,45 @@ public class QuestManager implements Listener {
         pendingCountdowns.put(vLoc, task);
     }
 
-    private Location resolvePlayerSpawn(QuestRegistry.QuestData qData) {
+    private Location resolvePlayerSpawn(QuestRegistry.QuestData qData, int slotIndex) {
         List<Location> custom = questPlayerSpawns.get(qData.id);
         if (custom != null && !custom.isEmpty()) {
             return custom.get(new Random().nextInt(custom.size()));
         }
-        return arenaBuilder.getArenaPlayerSpawn(qData.arenaType);
+        ArenaBuilder.ArenaSlot slot = arenaBuilder.getArenaSlot(qData.arenaType, slotIndex);
+        return slot != null ? slot.playerSpawn().clone() : arenaBuilder.getArenaPlayerSpawn(qData.arenaType);
     }
 
-    private List<Location> resolveTargetSpawns(QuestRegistry.QuestData qData) {
+    private List<Location> resolveTargetSpawns(QuestRegistry.QuestData qData, int slotIndex) {
         List<Location> custom = questTargetSpawns.get(qData.id);
         if (custom != null && !custom.isEmpty()) return custom;
-        return arenaBuilder.getArenaTargetSpawns(qData.arenaType);
+        ArenaBuilder.ArenaSlot slot = arenaBuilder.getArenaSlot(qData.arenaType, slotIndex);
+        return slot != null ? slot.targetSpawns() : arenaBuilder.getArenaTargetSpawns(qData.arenaType);
     }
 
     public void executeQuestStart(ActiveQuest aq, QuestRegistry.QuestData qData, Location signLoc, Player singlePlayer) {
         aq.setInProgress(true);
 
-        Location pSpawn = resolvePlayerSpawn(qData);
-        List<Location> tSpawns = resolveTargetSpawns(qData);
-        Location center = arenaBuilder.getArenaCenter(qData.arenaType);
-        if (center == null && pSpawn != null) center = pSpawn.clone();
-
         List<UUID> targets = (singlePlayer != null)
                 ? List.of(singlePlayer.getUniqueId())
                 : new ArrayList<>(aq.getParticipants());
+
+        int slotIdx = findFreeArenaSlot(qData.arenaType);
+        if (slotIdx < 0) {
+            for (UUID id : targets) {
+                Player p = Bukkit.getPlayer(id);
+                if (p != null) p.sendMessage(Component.text("⚠ アリーナが満員のため出発できませんでした。", NamedTextColor.RED));
+            }
+            aq.setInProgress(false);
+            activeQuests.remove(signLoc);
+            return;
+        }
+
+        Location pSpawn = resolvePlayerSpawn(qData, slotIdx);
+        List<Location> tSpawns = resolveTargetSpawns(qData, slotIdx);
+        ArenaBuilder.ArenaSlot arenaSlot = arenaBuilder.getArenaSlot(qData.arenaType, slotIdx);
+        Location center = (arenaSlot != null && arenaSlot.center() != null) ? arenaSlot.center().clone() : null;
+        if (center == null && pSpawn != null) center = pSpawn.clone();
 
         if (pSpawn == null) {
             for (UUID id : targets) {
@@ -213,16 +251,8 @@ public class QuestManager implements Listener {
             return;
         }
 
-        if (isArenaOccupied(qData.arenaType) && !signLoc.equals(occupiedArenas.get(qData.arenaType))) {
-            for (UUID id : targets) {
-                Player p = Bukkit.getPlayer(id);
-                if (p != null) p.sendMessage(Component.text("⚠ アリーナ使用中のため出発できませんでした。", NamedTextColor.RED));
-            }
-            aq.setInProgress(false);
-            activeQuests.remove(signLoc);
-            return;
-        }
-        occupiedArenas.put(qData.arenaType, signLoc);
+        occupiedArenaSlots.put(slotKey(qData.arenaType, slotIdx), signLoc);
+        questAssignedSlot.put(signLoc, slotIdx);
 
         for (UUID id : targets) {
             Player p = Bukkit.getPlayer(id);
@@ -266,6 +296,9 @@ public class QuestManager implements Listener {
                 hp *= 1.5;
                 dmg *= 1.3;
             }
+            // 人数増加に応じて敵HPを緩やかにスケール
+            double partyMult = 1.0 + Math.max(0, targets.size() - 1) * 0.30;
+            hp *= partyMult;
             AttributeUtil.setMaxHealth(mob, hp);
             AttributeUtil.setAttackDamage(mob, dmg);
             if (plugin.getMobAppearanceManager() != null) {
@@ -345,10 +378,14 @@ public class QuestManager implements Listener {
                 killer.getInventory().addItem(GuildAppraiserManager.createUnidentifiedLoot(tier));
                 killer.sendMessage(Component.text("💎 ボスが『未鑑定の秘宝』をドロップした！鑑定士に見せよう！", NamedTextColor.AQUA));
                 rollBossRareDrop(quest, killer);
-            } else if (new Random().nextInt(100) < 35) {
-                String tier = (quest.getRank().equals("B") || quest.getRank().equals("C")) ? "SILVER" : "BRONZE";
-                killer.getInventory().addItem(GuildAppraiserManager.createUnidentifiedLoot(tier));
-                killer.sendActionBar(Component.text("📦 未鑑定の魔物素材をドロップした！", NamedTextColor.YELLOW));
+            } else {
+                boolean highRank = quest.getRank().equals("C") || quest.getRank().equals("B") || quest.getRank().equals("A");
+                int dropChance = highRank ? 30 : 25;
+                if (new Random().nextInt(100) < dropChance) {
+                    String tier = highRank ? "SILVER" : "BRONZE";
+                    killer.getInventory().addItem(GuildAppraiserManager.createUnidentifiedLoot(tier));
+                    killer.sendActionBar(Component.text("📦 未鑑定の魔物素材をドロップした！", NamedTextColor.YELLOW));
+                }
             }
         }
         if (quest.isCompleted()) {
@@ -414,12 +451,18 @@ public class QuestManager implements Listener {
 
     public void completeQuest(ActiveQuest quest, Location signLoc) {
         gimmickEngine.cleanupSession(signLoc);
-        occupiedArenas.remove(quest.getArenaType(), signLoc);
+        releaseArenaSlot(signLoc, quest.getArenaType());
         List<UUID> survivors = new ArrayList<>(quest.getParticipants());
 
         if (plugin.getInvestigationLedger() != null) {
             plugin.getInvestigationLedger().recordQuestComplete(quest.getQuestName(), survivors);
         }
+
+        Random rng = new Random();
+        String rank = quest.getRank();
+        boolean isGimmick = quest.getQuestType() != QuestType.SUBJUGATION
+                && quest.getQuestType() != QuestType.BOSS
+                && quest.getQuestType() != QuestType.NIGHT_BOUNTY;
 
         for (UUID id : survivors) {
             Player p = Bukkit.getPlayer(id);
@@ -438,21 +481,49 @@ public class QuestManager implements Listener {
             p.sendMessage(Component.text("報酬: " + quest.getRewardEmeralds() + "E / " + quest.getRewardPoints() + "pt を獲得！", NamedTextColor.GREEN));
             p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
 
-            if (quest.getQuestType() == QuestType.BOSS || quest.getQuestType() == QuestType.NIGHT_BOUNTY) {
-                int stones = quest.getRank().equals("A") ? 3 : 1;
-                p.getInventory().addItem(ShopManager.createMagicStone(stones));
-                p.sendMessage(Component.text("魔石 ×" + stones + " を獲得した！", NamedTextColor.LIGHT_PURPLE));
-            } else if (quest.getQuestType() == QuestType.STEALTH || quest.getQuestType() == QuestType.COOP_SWITCH
-                    || quest.getQuestType() == QuestType.DARK_MAZE || quest.getQuestType() == QuestType.MINING_RUSH
-                    || quest.getQuestType() == QuestType.ESCORT || quest.getQuestType() == QuestType.SNIPER_TRIAL) {
-                p.getInventory().addItem(ShopManager.createMagicStone(1));
-                p.getInventory().addItem(GuildAppraiserManager.createUnidentifiedLoot("BRONZE"));
-                if (new Random().nextInt(100) < 40) {
-                    p.getInventory().addItem(ArtifactManager.getRandomArtifact());
-                    p.sendMessage(Component.text("✨ ギミック報酬で特殊アイテムを獲得した！", NamedTextColor.GOLD));
+            // ランク別ドロップバランス（E級では魔石や遺物を出さない）
+            switch (rank) {
+                case "E" -> {
+                    if (isGimmick && rng.nextInt(100) < 50) {
+                        p.getInventory().addItem(GuildAppraiserManager.createUnidentifiedLoot("BRONZE"));
+                    }
                 }
-            } else if (quest.getQuestType() != QuestType.SUBJUGATION) {
-                p.getInventory().addItem(GuildAppraiserManager.createUnidentifiedLoot("BRONZE"));
+                case "D" -> {
+                    if (isGimmick || quest.getQuestType() != QuestType.SUBJUGATION) {
+                        p.getInventory().addItem(GuildAppraiserManager.createUnidentifiedLoot("BRONZE"));
+                    }
+                    if (isGimmick && rng.nextInt(100) < 25) {
+                        p.getInventory().addItem(ShopManager.createMagicStone(1));
+                        p.sendMessage(Component.text("魔石 ×1 を獲得した！", NamedTextColor.LIGHT_PURPLE));
+                    }
+                }
+                case "C" -> {
+                    p.getInventory().addItem(ShopManager.createMagicStone(1));
+                    p.sendMessage(Component.text("魔石 ×1 を獲得した！", NamedTextColor.LIGHT_PURPLE));
+                    if (rng.nextInt(100) < 60) {
+                        p.getInventory().addItem(GuildAppraiserManager.createUnidentifiedLoot("SILVER"));
+                    }
+                }
+                case "B" -> {
+                    int stones = quest.getQuestType() == QuestType.BOSS ? 2 : 1;
+                    p.getInventory().addItem(ShopManager.createMagicStone(stones));
+                    p.sendMessage(Component.text("魔石 ×" + stones + " を獲得した！", NamedTextColor.LIGHT_PURPLE));
+                    p.getInventory().addItem(GuildAppraiserManager.createUnidentifiedLoot("SILVER"));
+                    if (rng.nextInt(100) < 20) {
+                        p.getInventory().addItem(ArtifactManager.getRandomArtifact());
+                        p.sendMessage(Component.text("✨ 達成報酬で特殊アイテムを獲得した！", NamedTextColor.GOLD));
+                    }
+                }
+                default -> { // A級以上
+                    int stones = (quest.getQuestType() == QuestType.BOSS || quest.getQuestType() == QuestType.NIGHT_BOUNTY) ? 3 : 2;
+                    p.getInventory().addItem(ShopManager.createMagicStone(stones));
+                    p.sendMessage(Component.text("魔石 ×" + stones + " を獲得した！", NamedTextColor.LIGHT_PURPLE));
+                    p.getInventory().addItem(GuildAppraiserManager.createUnidentifiedLoot("GOLD"));
+                    if (rng.nextInt(100) < 35) {
+                        p.getInventory().addItem(ArtifactManager.getRandomArtifact());
+                        p.sendMessage(Component.text("✨ 達成報酬で特殊アイテムを獲得した！", NamedTextColor.GOLD));
+                    }
+                }
             }
 
             new BukkitRunnable() {
@@ -474,7 +545,7 @@ public class QuestManager implements Listener {
 
     public void failQuest(ActiveQuest quest, Location signLoc, String reason) {
         gimmickEngine.cleanupSession(signLoc);
-        occupiedArenas.remove(quest.getArenaType(), signLoc);
+        releaseArenaSlot(signLoc, quest.getArenaType());
         if (plugin.getInvestigationLedger() != null) {
             plugin.getInvestigationLedger().recordQuestFail(quest.getQuestName(), reason);
         }
@@ -637,7 +708,7 @@ public class QuestManager implements Listener {
     private void abortEmptyQuest(ActiveQuest aq) {
         Location signLoc = aq.getSignLocation();
         gimmickEngine.cleanupSession(signLoc);
-        occupiedArenas.remove(aq.getArenaType(), signLoc);
+        releaseArenaSlot(signLoc, aq.getArenaType());
         BukkitTask pending = pendingCountdowns.remove(signLoc);
         if (pending != null) pending.cancel();
 
@@ -700,7 +771,8 @@ public class QuestManager implements Listener {
         for (BukkitTask t : pendingCountdowns.values()) t.cancel();
         pendingCountdowns.clear();
         activeQuests.clear();
-        occupiedArenas.clear();
+        occupiedArenaSlots.clear();
+        questAssignedSlot.clear();
         for (Player p : Bukkit.getOnlinePlayers()) {
             cleanTempQuestItems(p);
         }
