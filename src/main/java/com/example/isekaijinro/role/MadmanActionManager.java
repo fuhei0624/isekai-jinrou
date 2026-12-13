@@ -99,20 +99,27 @@ public class MadmanActionManager implements Listener {
             player.sendMessage(Component.text("ゲーム開始前は使用できません。", NamedTextColor.RED));
             return;
         }
+        if (gameManager.isStartProtectionActive()) {
+            player.sendMessage(Component.text("🛡 開始保護タイム中は妨害アイテムを使用できません！", NamedTextColor.AQUA));
+            return;
+        }
+        if (player.getGameMode() == GameMode.SPECTATOR) return;
         if (arenaBuilder.isInLobbySafeZone(player.getLocation())) {
             player.sendMessage(Component.text("ギルド広場の安全地帯では使用できません！", NamedTextColor.RED));
             return;
         }
 
         long cd = isBarrel ? 45_000L : 30_000L;
-        if (isOnCooldown(player, name, cd)) return;
+        if (checkCooldownOnly(player, name)) return;
 
         Location loc = player.getLocation();
         if (isSmoke) {
+            setCooldown(player, name, cd);
             loc.getWorld().spawnParticle(Particle.LARGE_SMOKE, loc.clone().add(0, 1, 0), 80, 2.5, 1.2, 2.5, 0.02);
             loc.getWorld().playSound(loc, Sound.ENTITY_CREEPER_PRIMED, 1.0f, 0.7f);
             for (Player target : loc.getWorld().getPlayers()) {
                 if (target.equals(player) || target.getGameMode() == GameMode.SPECTATOR) continue;
+                if (arenaBuilder.isInLobbySafeZone(target.getLocation())) continue;
                 if (target.getLocation().distanceSquared(loc) <= 36.0) {
                     target.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 80, 0));
                     target.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 80, 0));
@@ -128,15 +135,18 @@ public class MadmanActionManager implements Listener {
                 player.sendMessage(Component.text("ここには偽の樽を設置できません！", NamedTextColor.RED));
                 return;
             }
+            setCooldown(player, name, cd);
             b.setType(Material.BARREL);
             deathManager.registerFakeBarrel(b.getLocation(), player.getName());
             player.playSound(loc, Sound.BLOCK_WOOD_PLACE, 1.0f, 0.8f);
             player.sendMessage(Component.text("🪵 偽の遺体樽を設置した！調査した者は罠にかかる。", NamedTextColor.GOLD));
         } else {
+            setCooldown(player, name, cd);
             loc.getWorld().spawnParticle(Particle.SOUL, loc.clone().add(0, 0.5, 0), 40, 2.0, 0.5, 2.0, 0.05);
             loc.getWorld().playSound(loc, Sound.BLOCK_COBWEB_PLACE, 1.2f, 0.7f);
             for (Player target : loc.getWorld().getPlayers()) {
                 if (target.equals(player) || target.getGameMode() == GameMode.SPECTATOR) continue;
+                if (arenaBuilder.isInLobbySafeZone(target.getLocation())) continue;
                 if (target.getLocation().distanceSquared(loc) <= 25.0) {
                     target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 100, 2));
                     target.addPotionEffect(new PotionEffect(PotionEffectType.MINING_FATIGUE, 100, 1));
@@ -147,17 +157,21 @@ public class MadmanActionManager implements Listener {
         }
     }
 
-    private boolean isOnCooldown(Player player, String key, long cdMillis) {
+    private boolean checkCooldownOnly(Player player, String key) {
         long now = System.currentTimeMillis();
-        cooldowns.putIfAbsent(player.getUniqueId(), new HashMap<>());
         Map<String, Long> map = cooldowns.get(player.getUniqueId());
+        if (map == null) return false;
         long until = map.getOrDefault(key, 0L);
         if (until > now) {
             long left = (until - now) / 1000L + 1L;
             player.sendActionBar(Component.text(key + " クールダウン中... あと " + left + "秒", NamedTextColor.RED));
             return true;
         }
-        map.put(key, now + cdMillis);
         return false;
+    }
+
+    private void setCooldown(Player player, String key, long cdMillis) {
+        cooldowns.computeIfAbsent(player.getUniqueId(), k -> new HashMap<>())
+                .put(key, System.currentTimeMillis() + cdMillis);
     }
 }

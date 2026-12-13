@@ -8,6 +8,7 @@ import com.example.isekaijinro.world.ArenaBuilder;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
@@ -16,6 +17,7 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Arrow;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Villager;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
@@ -180,16 +182,23 @@ public class LegendaryWeaponManager implements Listener {
         return PlainTextComponentSerializer.plainText().serialize(item.getItemMeta().displayName()).equals(fallbackName);
     }
 
+    private final Set<UUID> inMeleeAoE = new HashSet<>();
+
     private boolean isCoopContext(Player player) {
         if (player == null) return false;
         if (plugin.getGameManager().getCurrentState() == GameState.RAID) return true;
+        if (plugin.getWorldInvasionManager() != null && plugin.getWorldInvasionManager().isActive()) return true;
         return plugin.getQuestManager() != null && plugin.getQuestManager().getQuestOfPlayer(player) != null;
     }
 
     private boolean shouldSkipAoETarget(LivingEntity e, Player caster) {
         if (e.equals(caster)) return true;
-        if (e instanceof Player) {
-            if (arenaBuilder.isInLobbySafeZone(e.getLocation())) return true;
+        if (e instanceof Villager && e.isInvulnerable()) return true;
+        if (e instanceof Player tp) {
+            if (tp.getGameMode() == GameMode.SPECTATOR) return true;
+            if (plugin.getGameManager().getCurrentState() == GameState.WAITING) return true;
+            if (plugin.getGameManager().isStartProtectionActive()) return true;
+            if (arenaBuilder.isInLobbySafeZone(tp.getLocation())) return true;
             if (isCoopContext(caster)) return true;
         }
         return false;
@@ -214,6 +223,8 @@ public class LegendaryWeaponManager implements Listener {
         if (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
 
         Player player = event.getPlayer();
+        if (player.getGameMode() == GameMode.SPECTATOR) return;
+        if (plugin.getGameManager().getCurrentState() == GameState.WAITING) return;
         ItemStack item = player.getInventory().getItemInMainHand();
 
         // メイス：跳躍＋着地地鳴らし
@@ -231,6 +242,10 @@ public class LegendaryWeaponManager implements Listener {
                 @Override
                 public void run() {
                     ticks++;
+                    if (!player.isOnline() || player.isDead() || plugin.getGameManager().getCurrentState() == GameState.WAITING) {
+                        cancel();
+                        return;
+                    }
                     if (!player.isOnGround() && ticks > 3) leftGround = true;
                     if (leftGround && player.isOnGround()) {
                         Location loc = player.getLocation();
@@ -267,13 +282,14 @@ public class LegendaryWeaponManager implements Listener {
                 if (pt.getBlock().getType().isSolid()) break;
                 pt.getWorld().spawnParticle(Particle.END_ROD, pt, 2, 0.1, 0.1, 0.1, 0.01);
                 for (LivingEntity le : pt.getNearbyLivingEntities(1.5)) {
-                    if (le.equals(player) || !hitEntities.add(le.getUniqueId())) continue;
+                    if (le.equals(player) || (le instanceof Villager && le.isInvulnerable()) || !hitEntities.add(le.getUniqueId())) continue;
                     if (le instanceof Player tp) {
+                        if (tp.getGameMode() == GameMode.SPECTATOR) continue;
                         if (isCoopContext(player)) {
                             double maxHp = AttributeUtil.getMaxHealth(tp);
                             tp.setHealth(Math.min(maxHp, tp.getHealth() + 4.0));
                             tp.getWorld().spawnParticle(Particle.HEART, tp.getLocation().add(0, 1.2, 0), 8, 0.3, 0.3, 0.3);
-                        } else if (!arenaBuilder.isInLobbySafeZone(tp.getLocation())) {
+                        } else if (!arenaBuilder.isInLobbySafeZone(tp.getLocation()) && !plugin.getGameManager().isStartProtectionActive()) {
                             tp.damage(10.0, player);
                         }
                     } else {
@@ -293,7 +309,10 @@ public class LegendaryWeaponManager implements Listener {
             player.getWorld().spawnParticle(Particle.WAX_ON, player.getLocation().add(0, 1, 0), 30, 1.2, 0.8, 1.2);
             for (LivingEntity le : player.getLocation().getNearbyLivingEntities(5.0, 3.0, 5.0)) {
                 if (shouldSkipAoETarget(le, player)) continue;
-                Vector push = le.getLocation().toVector().subtract(player.getLocation().toVector()).normalize().multiply(1.4).setY(0.45);
+                Vector diff = le.getLocation().toVector().subtract(player.getLocation().toVector());
+                Vector push = (diff.lengthSquared() < 0.0001)
+                        ? new Vector(0, 0.45, 0)
+                        : diff.normalize().multiply(1.4).setY(0.45);
                 le.setVelocity(push);
                 le.damage(4.0, player);
             }
@@ -314,42 +333,50 @@ public class LegendaryWeaponManager implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onMeleeAttack(EntityDamageByEntityEvent event) {
         if (!(event.getDamager() instanceof Player player)) return;
         if (!(event.getEntity() instanceof LivingEntity target)) return;
-        ItemStack item = player.getInventory().getItemInMainHand();
+        if (plugin.getGameManager().getCurrentState() == GameState.WAITING) return;
+        if (!inMeleeAoE.add(player.getUniqueId())) return;
+        try {
+            ItemStack item = player.getInventory().getItemInMainHand();
 
-        if (isWeapon(item, ItemKeyUtil.LEGENDARY_MACE, NAME_MACE)) {
-            Location loc = target.getLocation().add(0, 1, 0);
-            loc.getWorld().spawnParticle(Particle.SWEEP_ATTACK, loc, 5, 1, 0.5, 1, 0);
-            for (LivingEntity e : loc.getNearbyLivingEntities(3.5, 3, 3.5)) {
-                if (e.equals(target) || shouldSkipAoETarget(e, player)) continue;
-                e.damage(5.0, player);
-                e.getWorld().spawnParticle(Particle.CRIT, e.getLocation().add(0, 1, 0), 8);
+            if (isWeapon(item, ItemKeyUtil.LEGENDARY_MACE, NAME_MACE)) {
+                Location loc = target.getLocation().add(0, 1, 0);
+                loc.getWorld().spawnParticle(Particle.SWEEP_ATTACK, loc, 5, 1, 0.5, 1, 0);
+                for (LivingEntity e : loc.getNearbyLivingEntities(3.5, 3, 3.5)) {
+                    if (e.equals(target) || shouldSkipAoETarget(e, player)) continue;
+                    e.damage(5.0, player);
+                    e.getWorld().spawnParticle(Particle.CRIT, e.getLocation().add(0, 1, 0), 8);
+                }
             }
-        }
 
-        if (isWeapon(item, ItemKeyUtil.LEGENDARY_SWORD, NAME_SWORD)) {
-            target.setFireTicks(100);
-            Location loc = target.getLocation().add(0, 1, 0);
-            loc.getWorld().spawnParticle(Particle.FLAME, loc, 25, 0.5, 0.5, 0.5, 0.05);
-            loc.getWorld().playSound(loc, Sound.ENTITY_BLAZE_SHOOT, 0.8f, 1.0f);
-            for (LivingEntity e : loc.getNearbyLivingEntities(3, 3, 3)) {
-                if (e.equals(target) || shouldSkipAoETarget(e, player)) continue;
-                e.setFireTicks(60);
-                e.damage(3.0, player);
+            if (isWeapon(item, ItemKeyUtil.LEGENDARY_SWORD, NAME_SWORD)) {
+                if (!shouldSkipAoETarget(target, player)) {
+                    target.setFireTicks(100);
+                }
+                Location loc = target.getLocation().add(0, 1, 0);
+                loc.getWorld().spawnParticle(Particle.FLAME, loc, 25, 0.5, 0.5, 0.5, 0.05);
+                loc.getWorld().playSound(loc, Sound.ENTITY_BLAZE_SHOOT, 0.8f, 1.0f);
+                for (LivingEntity e : loc.getNearbyLivingEntities(3, 3, 3)) {
+                    if (e.equals(target) || shouldSkipAoETarget(e, player)) continue;
+                    e.setFireTicks(60);
+                    e.damage(3.0, player);
+                }
             }
-        }
 
-        if (isWeapon(item, ItemKeyUtil.LEGENDARY_DAGGER, NAME_DAGGER)) {
-            long until = daggerEmpoweredUntil.getOrDefault(player.getUniqueId(), 0L);
-            if (until > System.currentTimeMillis()) {
-                daggerEmpoweredUntil.remove(player.getUniqueId());
-                event.setDamage(event.getDamage() + 6.0);
-                target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0), 20, 0.3, 0.4, 0.3, 0.1);
-                player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, 1.3f);
+            if (isWeapon(item, ItemKeyUtil.LEGENDARY_DAGGER, NAME_DAGGER)) {
+                long until = daggerEmpoweredUntil.getOrDefault(player.getUniqueId(), 0L);
+                if (until > System.currentTimeMillis()) {
+                    daggerEmpoweredUntil.remove(player.getUniqueId());
+                    event.setDamage(event.getDamage() + 6.0);
+                    target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0), 20, 0.3, 0.4, 0.3, 0.1);
+                    player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, 1.3f);
+                }
             }
+        } finally {
+            inMeleeAoE.remove(player.getUniqueId());
         }
     }
 
@@ -386,7 +413,7 @@ public class LegendaryWeaponManager implements Listener {
 
         if (arrow.hasMetadata("legendary_silence")) {
             if (event.getHitEntity() instanceof LivingEntity target) {
-                if (!(target instanceof Player && arenaBuilder.isInLobbySafeZone(target.getLocation()))) {
+                if (shooter == null || !shouldSkipAoETarget(target, shooter)) {
                     target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 100, 3));
                     target.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 100, 1));
                     target.getWorld().spawnParticle(Particle.SONIC_BOOM, target.getLocation().add(0, 1, 0), 1);

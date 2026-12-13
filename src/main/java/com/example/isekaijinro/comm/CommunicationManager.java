@@ -91,6 +91,11 @@ public class CommunicationManager implements Listener {
     }
 
     public void handleShareCommand(Player player, String token) {
+        if (player.getGameMode() == GameMode.SPECTATOR
+                || plugin.getGameManager().getCurrentState() == com.example.isekaijinro.core.GameState.WAITING) {
+            player.sendMessage(Component.text("観戦中・待機中は情報を共有できません。", NamedTextColor.GRAY));
+            return;
+        }
         ShareEntry entry = shareTokens.remove(token);
         if (entry == null || entry.expireMillis() < System.currentTimeMillis()) {
             player.sendMessage(Component.text("この共有リンクは期限切れまたは使用済みです。", NamedTextColor.GRAY));
@@ -124,6 +129,8 @@ public class CommunicationManager implements Listener {
         if (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
 
         Player player = event.getPlayer();
+        if (player.getGameMode() == GameMode.SPECTATOR
+                || plugin.getGameManager().getCurrentState() == com.example.isekaijinro.core.GameState.WAITING) return;
         ItemStack held = player.getInventory().getItemInMainHand();
         if (!isSignalItem(held)) return;
 
@@ -319,6 +326,11 @@ public class CommunicationManager implements Listener {
 
         event.setCancelled(true);
         if (!(event.getWhoClicked() instanceof Player player)) return;
+        if (player.getGameMode() == GameMode.SPECTATOR
+                || plugin.getGameManager().getCurrentState() == com.example.isekaijinro.core.GameState.WAITING) {
+            player.closeInventory();
+            return;
+        }
         if (event.getClickedInventory() == null || event.getClickedInventory() != event.getView().getTopInventory()) return;
 
         ItemStack clicked = event.getCurrentItem();

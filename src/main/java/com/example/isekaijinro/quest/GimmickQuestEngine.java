@@ -595,11 +595,15 @@ public class GimmickQuestEngine implements Listener {
             setTempBlock(s, interior.get(i), s.qData.targetMaterial);
         }
 
-        // 参加者に一時鉄ツルハシを貸与
+        // 参加者に一時鉄ツルハシを貸与（インベントリ満杯時は足元にドロップ）
         ItemStack pick = createTempMiningPickaxe();
         for (UUID uid : s.quest.getParticipants()) {
             Player p = Bukkit.getPlayer(uid);
-            if (p != null) p.getInventory().addItem(pick.clone());
+            if (p != null) {
+                for (ItemStack left : p.getInventory().addItem(pick.clone()).values()) {
+                    p.getWorld().dropItemNaturally(p.getLocation(), left);
+                }
+            }
         }
 
         s.bossBar = Bukkit.createBossBar("⛏ 鉱脈発掘: 0 / " + s.qData.requiredAmount + " 個", BarColor.BLUE, BarStyle.SOLID);
@@ -726,7 +730,9 @@ public class GimmickQuestEngine implements Listener {
         for (UUID uid : s.quest.getParticipants()) {
             Player p = Bukkit.getPlayer(uid);
             if (p != null) {
-                p.getInventory().addItem(bow.clone(), arrow.clone());
+                for (ItemStack left : p.getInventory().addItem(bow.clone(), arrow.clone()).values()) {
+                    p.getWorld().dropItemNaturally(p.getLocation(), left);
+                }
             }
         }
         spawnNextSniperTarget(s);
@@ -895,7 +901,7 @@ public class GimmickQuestEngine implements Listener {
                 if (sec % 7 == 0) {
                     boss.getWorld().spawnParticle(Particle.WITCH, boss.getLocation().add(0, 1, 0), 30, 1.5, 0.5, 1.5, 0.1);
                     for (LivingEntity le : boss.getLocation().getNearbyLivingEntities(5.0, 3.0, 5.0)) {
-                        if (le instanceof Player p) {
+                        if (le instanceof Player p && p.getGameMode() != GameMode.SPECTATOR) {
                             p.damage(5.0, boss);
                             p.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 40, 0));
                         }
@@ -1536,22 +1542,32 @@ public class GimmickQuestEngine implements Listener {
     }
 
     @EventHandler
+    public void onDefenseCrystalAnyDamage(org.bukkit.event.entity.EntityDamageEvent event) {
+        UUID entityId = event.getEntity().getUniqueId();
+        if (crystalToSession.containsKey(entityId)) {
+            event.setCancelled(true);
+            return;
+        }
+        // 護送中の行商人は独自HP計算(escortHp)で管理するため通常ダメージを全キャンセル
+        for (Session s : sessions.values()) {
+            if (entityId.equals(s.escortVillagerId)) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+    }
+
+    @EventHandler
     public void onDefenseCrystalDamage(EntityDamageByEntityEvent event) {
         UUID entityId = event.getEntity().getUniqueId();
         if (crystalToSession.containsKey(entityId)) {
             event.setCancelled(true);
             return;
         }
-        // 護送中の行商人へのプレイヤー誤爆を防止
-        Player damager = null;
-        if (event.getDamager() instanceof Player p) damager = p;
-        else if (event.getDamager() instanceof Projectile proj && proj.getShooter() instanceof Player p) damager = p;
-        if (damager != null) {
-            for (Session s : sessions.values()) {
-                if (entityId.equals(s.escortVillagerId)) {
-                    event.setCancelled(true);
-                    return;
-                }
+        for (Session s : sessions.values()) {
+            if (entityId.equals(s.escortVillagerId)) {
+                event.setCancelled(true);
+                return;
             }
         }
     }

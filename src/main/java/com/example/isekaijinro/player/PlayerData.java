@@ -46,6 +46,9 @@ public class PlayerData {
         this.emeralds = Math.max(0, this.emeralds + amount);
         if (amount > 0) this.totalEmeraldsEarned += amount;
     }
+    public void receiveTransferEmeralds(int amount) {
+        this.emeralds = Math.max(0, this.emeralds + amount);
+    }
     public void removeEmeralds(int amount) { this.emeralds = Math.max(0, this.emeralds - amount); }
     public boolean isAlive() { return isAlive; }
     public void setAlive(boolean alive) { isAlive = alive; }

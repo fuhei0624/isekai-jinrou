@@ -98,6 +98,10 @@ public class DarkMarketManager implements Listener {
     }
 
     public void openDarkMarket(Player player) {
+        if (plugin.getGameManager().getCurrentState() == GameState.WAITING && !player.isOp()) {
+            player.sendMessage(Component.text("⏳ 試合開始まで闇市は利用できません。", NamedTextColor.YELLOW));
+            return;
+        }
         PlayerData pd = playerManager.getPlayerData(player.getUniqueId());
         if (!player.isOp() && (pd == null || pd.getRole() != Role.DEMON)) {
             player.sendMessage(Component.text("😈 魔族のみ闇市を利用できます。", NamedTextColor.RED));
@@ -163,7 +167,9 @@ public class DarkMarketManager implements Listener {
             return;
         }
         pd.removeEmeralds(price);
-        player.getInventory().addItem(give);
+        for (ItemStack left : player.getInventory().addItem(give).values()) {
+            player.getWorld().dropItemNaturally(player.getLocation(), left);
+        }
         player.playSound(player.getLocation(), Sound.ENTITY_WITCH_CELEBRATE, 1f, 1.2f);
         player.sendMessage(Component.text("😈 闇市でアイテムを購入しました！", NamedTextColor.DARK_PURPLE));
     }
@@ -174,6 +180,7 @@ public class DarkMarketManager implements Listener {
         if (!(event.getRightClicked() instanceof Player target)) return;
 
         Player player = event.getPlayer();
+        if (player.getGameMode() == GameMode.SPECTATOR || plugin.getGameManager().getCurrentState() == GameState.WAITING) return;
         ItemStack item = player.getInventory().getItemInMainHand();
         if (!ItemKeyUtil.hasId(item, ItemKeyUtil.DARK_FAKE_DIVINATION)) return;
 
@@ -194,6 +201,7 @@ public class DarkMarketManager implements Listener {
         if (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
 
         Player player = event.getPlayer();
+        if (player.getGameMode() == GameMode.SPECTATOR || plugin.getGameManager().getCurrentState() == GameState.WAITING) return;
         ItemStack item = player.getInventory().getItemInMainHand();
         String id = ItemKeyUtil.getId(item);
         if (id == null) return;
@@ -216,6 +224,7 @@ public class DarkMarketManager implements Listener {
             loc.getWorld().playSound(loc, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.8f, 0.5f);
             for (Player other : loc.getWorld().getPlayers()) {
                 if (other.equals(player) || other.getGameMode() == GameMode.SPECTATOR) continue;
+                if (arenaBuilder.isInLobbySafeZone(other.getLocation())) continue;
                 PlayerData od = playerManager.getPlayerData(other.getUniqueId());
                 if (od != null && od.getRole() == Role.DEMON) continue;
                 if (other.getLocation().distanceSquared(loc) <= 400.0) {
@@ -230,7 +239,6 @@ public class DarkMarketManager implements Listener {
                 player.sendMessage(Component.text("ギルド広場では使用できません。", NamedTextColor.RED));
                 return;
             }
-            item.setAmount(item.getAmount() - 1);
             Location eye = player.getEyeLocation();
             RayTraceResult ray = player.getWorld().rayTraceBlocks(eye, eye.getDirection(), 10.0);
             Location dest;
@@ -240,7 +248,17 @@ public class DarkMarketManager implements Listener {
                 dest = player.getLocation().add(eye.getDirection().multiply(10.0));
             }
             Block feet = dest.getBlock();
-            if (feet.getType().isSolid()) dest.add(0, 1, 0);
+            Block head = feet.getRelative(0, 1, 0);
+            if (feet.getType().isSolid() || head.getType().isSolid()) {
+                dest.add(0, 1, 0);
+                feet = dest.getBlock();
+                head = feet.getRelative(0, 1, 0);
+            }
+            if (feet.getType().isSolid() || head.getType().isSolid() || arenaBuilder.isInLobbySafeZone(dest)) {
+                player.sendMessage(Component.text("⚠ 移動先が塞がっているため影歩きに失敗しました。", NamedTextColor.RED));
+                return;
+            }
+            item.setAmount(item.getAmount() - 1);
             dest.setYaw(player.getLocation().getYaw());
             dest.setPitch(player.getLocation().getPitch());
             player.getWorld().spawnParticle(Particle.SMOKE, player.getLocation().add(0, 1, 0), 25, 0.3, 0.5, 0.3, 0.05);
@@ -255,7 +273,7 @@ public class DarkMarketManager implements Listener {
                 plugin.getInvestigationLedger().activateAlibiMask(player.getUniqueId(), 60_000L);
             }
             player.playSound(player.getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 1.0f, 0.8f);
-            player.sendMessage(Component.text("🎭 アリバイ改ざん書を発動！60秒間、台帳上の名前が「？？？」になり偽帰還ログを記録しました！", NamedTextColor.DARK_PURPLE));
+            player.sendMessage(Component.text("🎭 アリバイ改ざん書を発動！偽帰還ログを記録し、60秒間台帳上の名前を「？？？」に隠蔽します！", NamedTextColor.DARK_PURPLE));
         }
     }
 }

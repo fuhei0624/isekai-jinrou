@@ -46,7 +46,7 @@ public class LobbyMenuManager implements Listener {
     public static final String GUI_LOBBY_TITLE = "🏰 参加者ロビーメニュー";
     public static final String GUI_GUIDE_TITLE = "📖 遊び方・役職ガイド";
 
-    private final Set<UUID> awaitingNicknameInput = new HashSet<>();
+    private final Set<UUID> awaitingNicknameInput = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public LobbyMenuManager(IsekaiJinroPlugin plugin, GameManager gameManager, PlayerManager playerManager) {
         this.plugin = plugin;
@@ -204,6 +204,9 @@ public class LobbyMenuManager implements Listener {
 
     public void toggleSpectatorMode(Player player) {
         if (gameManager.getCurrentState() != GameState.WAITING) return;
+        if (plugin.getWaitingParkourManager() != null) {
+            plugin.getWaitingParkourManager().cancelParkour(player);
+        }
         playerManager.addPlayer(player);
         PlayerData pd = playerManager.getPlayerData(player.getUniqueId());
         boolean next = !pd.isSpectatorPreferred();
@@ -233,9 +236,13 @@ public class LobbyMenuManager implements Listener {
         if (!awaitingNicknameInput.remove(player.getUniqueId())) return;
         event.setCancelled(true);
 
-        String raw = PlainTextComponentSerializer.plainText().serialize(event.message()).trim();
+        String raw = PlainTextComponentSerializer.plainText().serialize(event.message()).replace("§", "").trim();
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!player.isOnline()) return;
+            if (gameManager.getCurrentState() != GameState.WAITING) {
+                player.sendMessage(Component.text("⏳ 試合開始後は表示名を変更できません。", NamedTextColor.RED));
+                return;
+            }
             if (raw.equalsIgnoreCase("cancel") || raw.equals("キャンセル")) {
                 player.sendMessage(Component.text("表示名の変更をキャンセルしました。", NamedTextColor.GRAY));
                 return;
@@ -243,6 +250,15 @@ public class LobbyMenuManager implements Listener {
             if (raw.isEmpty() || raw.length() > 16) {
                 player.sendMessage(Component.text("⚠ 表示名は1〜16文字で入力してください。", NamedTextColor.RED));
                 return;
+            }
+            for (Player other : Bukkit.getOnlinePlayers()) {
+                if (other.equals(player)) continue;
+                PlayerData od = playerManager.getPlayerData(other.getUniqueId());
+                String otherName = (od != null && od.getNickname() != null) ? od.getNickname() : other.getName();
+                if (otherName.equalsIgnoreCase(raw) || other.getName().equalsIgnoreCase(raw)) {
+                    player.sendMessage(Component.text("⚠ その表示名は他のプレイヤーと重複しているため使用できません。", NamedTextColor.RED));
+                    return;
+                }
             }
             playerManager.addPlayer(player);
             PlayerData pd = playerManager.getPlayerData(player.getUniqueId());

@@ -204,7 +204,7 @@ public class DeathManager implements Listener {
                     killer.sendMessage(Component.text("対象をキルし、所持金 " + stolenAmount + "E を奪い取りました！", NamedTextColor.GOLD));
                 }
 
-                if (victimData.getRole() == Role.DEMON) {
+                if (victimData.getRole() == Role.DEMON && killerData.getRole() != Role.DEMON) {
                     killerData.addEmeralds(5000);
                     killerData.addPoints(200);
                     killerData.addDemonKilled();
@@ -220,7 +220,7 @@ public class DeathManager implements Listener {
                         p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.2f);
                     }
                     killer.sendMessage(Component.text("🏆 魔族討伐ボーナス: +5000E / +200pt / 体力回復！", NamedTextColor.GREEN));
-                } else if (victimData.getRole() == Role.ADVENTURER && killerData.getRole() != Role.DEMON) {
+                } else if (victimData.getRole() == Role.ADVENTURER && killerData.getRole() == Role.ADVENTURER) {
                     killerData.setRank("E");
                     killerData.addPoints(-killerData.getContributionPoints());
                     killer.sendMessage(Component.text("仲間の冒険者を手にかけた！ギルドの信頼を失い、ランクがEに転落した...", NamedTextColor.DARK_RED));
@@ -259,7 +259,9 @@ public class DeathManager implements Listener {
                         || ItemKeyUtil.DARK_DESTROY_CORPSE.equals(itemId)) {
                     continue;
                 }
-                barrelInv.addItem(item);
+                for (ItemStack overflow : barrelInv.addItem(item).values()) {
+                    block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 1.0, 0.5), overflow);
+                }
             }
         }
 
@@ -421,10 +423,19 @@ public class DeathManager implements Listener {
         }
         PlayerData pd = playerManager.getPlayerData(player.getUniqueId());
         if (pd != null && pd.isParticipating() && !pd.isAlive()) {
-            player.setGameMode(GameMode.SPECTATOR);
-            player.getInventory().setItem(0, SpectatorCompassManager.createSpectatorCompass());
-            if (plugin.getOpMenuManager() != null) plugin.getOpMenuManager().giveOpItemIfOp(player);
-            player.sendMessage(Component.text("💀 あなたは脱落しました。手元の『観戦ワープコンパス』で生存者のもとへ移動できます。", NamedTextColor.GRAY));
+            Location specLoc = arenaBuilder != null ? arenaBuilder.getLobbySpawn() : null;
+            if (gameManager.getCurrentState() == GameState.RAID && arenaBuilder != null) {
+                Location raidSpawn = arenaBuilder.getArenaPlayerSpawn(com.example.isekaijinro.world.ArenaType.DEMON_LORD_THRONE);
+                if (raidSpawn != null) specLoc = raidSpawn;
+            }
+            if (specLoc != null) event.setRespawnLocation(specLoc);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!player.isOnline() || gameManager.getCurrentState() == GameState.WAITING) return;
+                player.setGameMode(GameMode.SPECTATOR);
+                player.getInventory().setItem(0, SpectatorCompassManager.createSpectatorCompass());
+                if (plugin.getOpMenuManager() != null) plugin.getOpMenuManager().giveOpItemIfOp(player);
+                player.sendMessage(Component.text("💀 あなたは脱落しました。手元の『観戦ワープコンパス』で生存者のもとへ移動できます。", NamedTextColor.GRAY));
+            }, 1L);
         }
     }
 }

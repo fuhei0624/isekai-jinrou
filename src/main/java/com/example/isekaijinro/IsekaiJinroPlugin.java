@@ -121,7 +121,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         pm.registerEvents(new ShopManager(playerManager, gameManager), this);
         pm.registerEvents(new GuildReceptionManager(this), this);
         pm.registerEvents(new GuildAppraiserManager(playerManager, gameManager), this);
-        pm.registerEvents(new MoneyTransferListener(playerManager), this);
+        pm.registerEvents(new MoneyTransferListener(playerManager, gameManager), this);
         pm.registerEvents(new GuiListener(gameManager), this);
 
         // 管理者コマンド＆内部クリック用コマンド登録（プレイヤー操作はすべてアイテム・NPC経由に一本化）
@@ -145,7 +145,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
             lobbyMenuManager.giveLobbyItems(p);
         }
 
-        getLogger().info("異世界冒険者×人狼 v2.5.2 プラグインが有効になりました！");
+        getLogger().info("異世界冒険者×人狼 v2.5.3 プラグインが有効になりました！");
     }
 
     @Override

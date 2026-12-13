@@ -38,6 +38,7 @@ public class DemonActionManager implements Listener {
 
     private final Map<UUID, Long> cooldowns = new HashMap<>();
     private final Map<UUID, Long> suppressAuraUntil = new HashMap<>();
+    private final List<org.bukkit.scheduler.BukkitTask> activeTasks = new java.util.ArrayList<>();
     private Location lastDarkMagicLocation;
     private long lastDarkMagicTime = 0L;
 
@@ -79,6 +80,8 @@ public class DemonActionManager implements Listener {
     public void resetState() {
         cooldowns.clear();
         suppressAuraUntil.clear();
+        for (org.bukkit.scheduler.BukkitTask t : activeTasks) t.cancel();
+        activeTasks.clear();
         lastDarkMagicLocation = null;
         lastDarkMagicTime = 0L;
     }
@@ -114,6 +117,11 @@ public class DemonActionManager implements Listener {
             return;
         }
         if (target.getGameMode() == GameMode.SPECTATOR) return;
+        PlayerData targetPd = playerManager.getPlayerData(target.getUniqueId());
+        if (atkPd != null && atkPd.getRole() == Role.DEMON && targetPd != null && targetPd.getRole() == Role.DEMON) {
+            attacker.sendMessage(Component.text("😈 仲間の魔族は暗殺できません！", NamedTextColor.RED));
+            return;
+        }
 
         long now = System.currentTimeMillis();
         long until = cooldowns.getOrDefault(attacker.getUniqueId(), 0L);
@@ -158,11 +166,15 @@ public class DemonActionManager implements Listener {
             } else {
                 target.playSound(target.getLocation(), Sound.ENTITY_WARDEN_DEATH, 1.0f, 1.2f);
                 deathManager.markDemonKill(target.getUniqueId(), attacker);
-                PlayerData atkData = playerManager.getPlayerData(attacker.getUniqueId());
-                if (atkData != null) atkData.addAssassination();
-                attacker.sendMessage(Component.text("😈 孤立した対象を闇の魔力で暗殺した...", NamedTextColor.DARK_PURPLE));
                 target.damage(9999.0, attacker);
-                applyDarkFootprints(attacker);
+                if (target.isDead() || target.getHealth() <= 0.0) {
+                    PlayerData atkData = playerManager.getPlayerData(attacker.getUniqueId());
+                    if (atkData != null) atkData.addAssassination();
+                    attacker.sendMessage(Component.text("😈 孤立した対象を闇の魔力で暗殺した...", NamedTextColor.DARK_PURPLE));
+                    applyDarkFootprints(attacker);
+                } else {
+                    attacker.sendMessage(Component.text("⚠ 対象は復活アイテムで即死を免れた！", NamedTextColor.YELLOW));
+                }
             }
         } else {
             target.playSound(target.getLocation(), Sound.ENTITY_GENERIC_HURT, 1.0f, 0.7f);
@@ -181,12 +193,13 @@ public class DemonActionManager implements Listener {
             return;
         }
         attacker.sendMessage(Component.text("🌑 闇の魔力の残滓が10秒間あなたを包む...（目撃に注意！）", NamedTextColor.DARK_PURPLE));
-        new BukkitRunnable() {
+        org.bukkit.scheduler.BukkitTask t = new BukkitRunnable() {
             int ticks = 0;
 
             @Override
             public void run() {
-                if (ticks >= 200 || !attacker.isOnline() || attacker.getGameMode() == GameMode.SPECTATOR) {
+                if (ticks >= 200 || !attacker.isOnline() || attacker.getGameMode() == GameMode.SPECTATOR
+                        || gameManager.getCurrentState() == GameState.WAITING) {
                     cancel();
                     return;
                 }
@@ -200,6 +213,7 @@ public class DemonActionManager implements Listener {
                 ticks += 5;
             }
         }.runTaskTimer(plugin, 0L, 5L);
+        activeTasks.add(t);
     }
 
     /**
@@ -207,12 +221,13 @@ public class DemonActionManager implements Listener {
      */
     private void applyDarkFootprints(Player attacker) {
         if (suppressAuraUntil.getOrDefault(attacker.getUniqueId(), 0L) > System.currentTimeMillis()) return;
-        new BukkitRunnable() {
+        org.bukkit.scheduler.BukkitTask t = new BukkitRunnable() {
             int steps = 0;
 
             @Override
             public void run() {
-                if (steps >= 37 || !attacker.isOnline() || attacker.getGameMode() == GameMode.SPECTATOR) {
+                if (steps >= 37 || !attacker.isOnline() || attacker.getGameMode() == GameMode.SPECTATOR
+                        || gameManager.getCurrentState() == GameState.WAITING) {
                     cancel();
                     return;
                 }
@@ -221,12 +236,12 @@ public class DemonActionManager implements Listener {
                     return;
                 }
                 final Location footLoc = attacker.getLocation().clone().add(0, 0.15, 0);
-                new BukkitRunnable() {
+                org.bukkit.scheduler.BukkitTask sub = new BukkitRunnable() {
                     int linger = 0;
 
                     @Override
                     public void run() {
-                        if (linger >= 16) {
+                        if (linger >= 16 || gameManager.getCurrentState() == GameState.WAITING) {
                             cancel();
                             return;
                         }
@@ -235,8 +250,10 @@ public class DemonActionManager implements Listener {
                         linger++;
                     }
                 }.runTaskTimer(plugin, 0L, 10L);
+                activeTasks.add(sub);
                 steps++;
             }
         }.runTaskTimer(plugin, 0L, 8L);
+        activeTasks.add(t);
     }
 }

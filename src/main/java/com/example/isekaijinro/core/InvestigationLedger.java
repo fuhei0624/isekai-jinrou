@@ -129,8 +129,8 @@ public class InvestigationLedger implements Listener {
     public void recordFakeReturn(UUID playerUuid) {
         String fakeName = resolveName(playerUuid);
         addEntry(Material.EMERALD, NamedTextColor.GREEN,
-                "✅ 帰還記録: " + fakeName,
-                "ロビー付近に単独帰還した記録（※工作の可能性）");
+                "✅ 達成: ギルド巡回任務",
+                "生還者: " + fakeName);
     }
 
     public void openLedgerGUI(Player player) {

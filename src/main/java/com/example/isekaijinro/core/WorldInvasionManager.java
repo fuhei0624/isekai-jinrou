@@ -81,11 +81,10 @@ public class WorldInvasionManager implements Listener {
                 break;
             }
         }
-        String areaName = (chosenType != null) ? chosenType.getDisplayName() : "ギルド周辺";
-        if (center == null) {
-            center = arenaBuilder.getLobbySpawn();
+        if (center == null || chosenType == null) {
+            return; // 全アリーナ使用中なら安全地帯(ロビー)へは湧かせずスキップ
         }
-        if (center == null) return;
+        String areaName = chosenType.getDisplayName();
 
         active = true;
         battleCenter = center.clone();
@@ -99,6 +98,7 @@ public class WorldInvasionManager implements Listener {
             boolean isLeader = (i == 0);
             EntityType type = isLeader ? EntityType.VINDICATOR : EntityType.PILLAGER;
             LivingEntity mob = (LivingEntity) battleCenter.getWorld().spawnEntity(spawn, type);
+            mob.setRemoveWhenFarAway(false);
             double hp = isLeader ? 120.0 : 40.0;
             com.example.isekaijinro.util.AttributeUtil.setMaxHealth(mob, hp);
             com.example.isekaijinro.util.AttributeUtil.setAttackDamage(mob, isLeader ? 10.0 : 5.0);
@@ -122,10 +122,26 @@ public class WorldInvasionManager implements Listener {
                     for (Player p : Bukkit.getOnlinePlayers()) {
                         p.sendMessage(Component.text("⏳ 盗賊団が撤収した...", NamedTextColor.GRAY));
                     }
+                    returnParticipantsToLobby(new ArrayList<>(participants), 10L);
                     cleanup();
                 }
             }
         }.runTaskLater(plugin, 20L * 90L);
+    }
+
+    private void returnParticipantsToLobby(List<UUID> uuids, long delayTicks) {
+        new BukkitRunnable() {
+            @Override
+            public void run() {
+                if (gameManager.getCurrentState() == GameState.RAID || gameManager.getCurrentState() == GameState.WAITING) return;
+                for (UUID uid : uuids) {
+                    Player p = Bukkit.getPlayer(uid);
+                    if (p != null && p.isOnline() && p.getGameMode() != GameMode.SPECTATOR) {
+                        plugin.getRoomManager().teleportToLobby(p, true);
+                    }
+                }
+            }
+        }.runTaskLater(plugin, delayTicks);
     }
 
     public void joinInvasion(Player player) {
@@ -133,7 +149,15 @@ public class WorldInvasionManager implements Listener {
             player.sendMessage(Component.text("現在発生中の突発イベントはありません。", NamedTextColor.GRAY));
             return;
         }
+        if (gameManager.getCurrentState() != GameState.DAY && gameManager.getCurrentState() != GameState.NIGHT) {
+            player.sendMessage(Component.text("現在は参戦できません。", NamedTextColor.GRAY));
+            return;
+        }
         if (player.getGameMode() == GameMode.SPECTATOR) return;
+        if (plugin.getQuestManager() != null && plugin.getQuestManager().getAnyQuestOfPlayer(player) != null) {
+            player.sendMessage(Component.text("⚠ クエスト進行・待機中は参戦できません！", NamedTextColor.RED));
+            return;
+        }
         participants.add(player.getUniqueId());
         player.teleport(battleCenter);
         player.sendMessage(Component.text("⚔ 盗賊団迎撃戦に参戦しました！全員倒して報酬を獲得せよ！", NamedTextColor.GOLD));
@@ -152,20 +176,25 @@ public class WorldInvasionManager implements Listener {
         }
 
         if (invasionMobs.isEmpty()) {
-            for (UUID uid : participants) {
+            List<UUID> survivors = new ArrayList<>(participants);
+            for (UUID uid : survivors) {
                 Player p = Bukkit.getPlayer(uid);
-                if (p == null) continue;
+                if (p == null || !p.isOnline() || p.getGameMode() == GameMode.SPECTATOR) continue;
                 PlayerData pd = playerManager.getPlayerData(uid);
                 if (pd != null) {
+                    if (!pd.isAlive()) continue;
                     pd.addEmeralds(3000);
                     pd.addPoints(120);
                 }
-                p.getInventory().addItem(ShopManager.createMagicStone(1));
-                p.getInventory().addItem(GuildAppraiserManager.createUnidentifiedLoot("SILVER"));
-                p.sendMessage(Component.text("🎉 【突発イベント達成】 +3000E / +120pt / 魔石×1 / 銀の秘宝！", NamedTextColor.GOLD));
+                for (var left : p.getInventory().addItem(ShopManager.createMagicStone(1),
+                        GuildAppraiserManager.createUnidentifiedLoot("SILVER")).values()) {
+                    p.getWorld().dropItemNaturally(p.getLocation(), left);
+                }
+                p.sendMessage(Component.text("🎉 【突発イベント達成】 +3000E / +120pt / 魔石×1 / 銀の秘宝！（まもなく帰還）", NamedTextColor.GOLD));
                 p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1.2f);
             }
             cleanup();
+            returnParticipantsToLobby(survivors, 50L);
             gameManager.addGuildGauge(20, "盗賊団撃退");
         }
     }

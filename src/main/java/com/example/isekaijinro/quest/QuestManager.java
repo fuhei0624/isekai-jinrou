@@ -137,6 +137,12 @@ public class QuestManager implements Listener {
             player.sendMessage(Component.text("⏳ 試合開始前はクエストを受注できません！（OPテストは主催者メニューから行えます）", NamedTextColor.YELLOW));
             return;
         }
+        if (player.getGameMode() == GameMode.SPECTATOR) return;
+        PlayerData joinPd = playerManager.getPlayerData(player.getUniqueId());
+        if (joinPd != null && (!joinPd.isParticipating() || !joinPd.isAlive())) {
+            player.sendMessage(Component.text("👁 観戦中はクエストを受注できません。", NamedTextColor.GRAY));
+            return;
+        }
         if (qData.nightOnly && state != GameState.NIGHT) {
             player.sendMessage(Component.text("🌙 このクエストは夜フェーズ限定です！", NamedTextColor.DARK_PURPLE));
             return;
@@ -549,7 +555,10 @@ public class QuestManager implements Listener {
                 @Override
                 public void run() {
                     Player online = Bukkit.getPlayer(targetUuid);
-                    if (online != null && online.isOnline() && gameManager.getCurrentState() != GameState.RAID) {
+                    GameState st = gameManager.getCurrentState();
+                    if (online != null && online.isOnline()
+                            && st != GameState.RAID && st != GameState.WAITING
+                            && online.getGameMode() != GameMode.SPECTATOR) {
                         plugin.getRoomManager().teleportToLobby(online, true);
                     }
                 }
@@ -601,7 +610,14 @@ public class QuestManager implements Listener {
     }
 
     public void refreshAllQuests(int day, String dailyRank, boolean isNight) {
-        activeQuests.entrySet().removeIf(e -> !e.getValue().isInProgress());
+        for (Iterator<Map.Entry<Location, ActiveQuest>> it = activeQuests.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<Location, ActiveQuest> e = it.next();
+            if (!e.getValue().isInProgress()) {
+                BukkitTask pending = pendingCountdowns.remove(e.getKey());
+                if (pending != null) pending.cancel();
+                it.remove();
+            }
+        }
         if (plugin.getQuestBoardGUI() != null) {
             plugin.getQuestBoardGUI().refreshBoardQuests(dailyRank, isNight);
         }

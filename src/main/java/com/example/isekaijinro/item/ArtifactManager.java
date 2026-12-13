@@ -180,9 +180,10 @@ public class ArtifactManager implements Listener {
         };
     }
 
-    @EventHandler
+    @EventHandler(priority = org.bukkit.event.EventPriority.HIGH, ignoreCancelled = true)
     public void onFatalDamage(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
+        if (plugin.getGameManager().getCurrentState() == com.example.isekaijinro.core.GameState.WAITING) return;
         if (player.getHealth() - event.getFinalDamage() <= 0) {
             for (int i = 0; i < player.getInventory().getSize(); i++) {
                 ItemStack item = player.getInventory().getItem(i);
@@ -250,6 +251,8 @@ public class ArtifactManager implements Listener {
         if (event.getHand() != EquipmentSlot.HAND) return;
         if (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         Player player = event.getPlayer();
+        if (player.getGameMode() == GameMode.SPECTATOR
+                || plugin.getGameManager().getCurrentState() == com.example.isekaijinro.core.GameState.WAITING) return;
         ItemStack item = event.getItem();
         if (item == null || !item.hasItemMeta()) return;
 
@@ -272,6 +275,10 @@ public class ArtifactManager implements Listener {
             player.playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1.0f, 1.0f);
             player.sendMessage(Component.text("真実の水晶が輝き、他者の気配を可視化した！", NamedTextColor.LIGHT_PURPLE));
         } else if (ItemKeyUtil.ARTIFACT_ESCAPE.equals(id) || itemName.equals("【離脱】帰還の巻物")) {
+            if (plugin.getGameManager().getCurrentState() == com.example.isekaijinro.core.GameState.RAID) {
+                player.sendMessage(Component.text("⚔ 魔王レイド決戦中は帰還の巻物を使用できません！", NamedTextColor.RED));
+                return;
+            }
             item.setAmount(item.getAmount() - 1);
             player.getWorld().spawnParticle(Particle.PORTAL, player.getLocation().add(0, 1, 0), 50);
             player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, 1.0f);

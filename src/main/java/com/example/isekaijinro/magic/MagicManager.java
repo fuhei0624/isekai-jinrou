@@ -46,6 +46,8 @@ public class MagicManager implements Listener {
         if (event.getHand() != EquipmentSlot.HAND) return;
         if (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         Player player = event.getPlayer();
+        if (player.getGameMode() == org.bukkit.GameMode.SPECTATOR) return;
+        if (plugin.getGameManager().getCurrentState() == GameState.WAITING) return;
 
         if (event.getItem() == null || event.getItem().getItemMeta() == null) return;
         Component displayNameComponent = event.getItem().getItemMeta().displayName();
@@ -86,6 +88,7 @@ public class MagicManager implements Listener {
 
     private boolean isCoopContext(Player caster) {
         if (plugin.getGameManager().getCurrentState() == GameState.RAID) return true;
+        if (plugin.getWorldInvasionManager() != null && plugin.getWorldInvasionManager().isActive()) return true;
         return plugin.getQuestManager() != null && plugin.getQuestManager().getQuestOfPlayer(caster) != null;
     }
 
@@ -113,7 +116,10 @@ public class MagicManager implements Listener {
 
         Collection<LivingEntity> targets = hitLoc.getNearbyLivingEntities(5.0, 5.0, 5.0, entity -> {
             if (entity.equals(player)) return false;
+            if (entity instanceof org.bukkit.entity.Villager && entity.isInvulnerable()) return false;
             if (entity instanceof Player tp) {
+                if (tp.getGameMode() == org.bukkit.GameMode.SPECTATOR) return false;
+                if (plugin.getGameManager().isStartProtectionActive()) return false;
                 if (arenaBuilder.isInLobbySafeZone(tp.getLocation())) return false;
                 if (skipPlayerAllies) return false; // 共闘中の爆発・魔法誤爆を防止
             }

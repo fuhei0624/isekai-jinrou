@@ -21,7 +21,8 @@ public class GuiListener implements Listener {
         if (!event.getView().title().equals(HostConfigGUI.GUI_TITLE)) return;
         event.setCancelled(true);
 
-        if (!(event.getWhoClicked() instanceof Player player)) return;
+        if (!(event.getWhoClicked() instanceof Player player) || !player.isOp()) return;
+        if (event.getClickedInventory() == null || event.getClickedInventory() != event.getView().getTopInventory()) return;
         if (event.getCurrentItem() == null || event.getCurrentItem().getItemMeta() == null) return;
 
         Component displayName = event.getCurrentItem().getItemMeta().displayName();

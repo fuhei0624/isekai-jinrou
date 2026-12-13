@@ -22,6 +22,7 @@ public class ScoreboardManager {
     private final PlayerManager playerManager;
     private final Map<UUID, Scoreboard> playerBoards = new HashMap<>();
     private final Map<UUID, List<String>> lastLines = new HashMap<>();
+    private final Map<UUID, String> lastTabNames = new HashMap<>();
 
     public ScoreboardManager(IsekaiJinroPlugin plugin, PlayerManager playerManager) {
         this.plugin = plugin;
@@ -35,6 +36,7 @@ public class ScoreboardManager {
             public void run() {
                 playerBoards.keySet().removeIf(uid -> Bukkit.getPlayer(uid) == null);
                 lastLines.keySet().removeIf(uid -> Bukkit.getPlayer(uid) == null);
+                lastTabNames.keySet().removeIf(uid -> Bukkit.getPlayer(uid) == null);
                 for (Player player : Bukkit.getOnlinePlayers()) {
                     updateScoreboard(player);
                 }
@@ -47,7 +49,10 @@ public class ScoreboardManager {
         if (data == null) return;
 
         String displayName = data.getNickname() != null ? data.getNickname() : player.getName();
-        player.playerListName(Component.text(displayName));
+        if (!displayName.equals(lastTabNames.get(player.getUniqueId()))) {
+            lastTabNames.put(player.getUniqueId(), displayName);
+            player.playerListName(Component.text(displayName));
+        }
 
         GameManager gm = plugin.getGameManager();
         GameState state = gm.getCurrentState();

@@ -470,19 +470,25 @@ public class ShopManager implements Listener {
                         decorateArmor(new ItemStack(Material.valueOf(pfx + "_LEGGINGS")), reqRank),
                         decorateArmor(new ItemStack(Material.valueOf(pfx + "_BOOTS")), reqRank)
                 };
-                player.getInventory().addItem(set);
+                giveOrDrop(player, set);
             } else if (itemName.equals("【占い】真実の巻物") || itemName.equals("【復活】不死鳥の羽")) {
-                player.getInventory().addItem(giveItem);
+                giveOrDrop(player, giveItem);
             } else {
                 ItemMeta meta = giveItem.getItemMeta();
                 meta.displayName(Component.text(itemName, itemName.contains("魔法") ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.WHITE));
                 if (itemName.contains("魔法")) meta.lore(List.of(Component.text("右クリックで発動 (CT: 18秒)", NamedTextColor.GRAY)));
                 else meta.lore(null);
                 giveItem.setItemMeta(meta);
-                player.getInventory().addItem(giveItem);
+                giveOrDrop(player, giveItem);
             }
             player.sendMessage(Component.text(itemName + " を購入しました！", NamedTextColor.GREEN));
             player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f);
+        }
+    }
+
+    private void giveOrDrop(Player player, ItemStack... items) {
+        for (ItemStack left : player.getInventory().addItem(items).values()) {
+            player.getWorld().dropItemNaturally(player.getLocation(), left);
         }
     }
 

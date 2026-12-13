@@ -109,9 +109,14 @@ public class DemonLordRaidManager implements Listener {
 
         final Location bossLoc = targets.get(0);
         final List<Location> crystalLocs = targets.size() > 1 ? targets.subList(1, targets.size()) : List.of();
+        startRaidCountdown(bossLoc, crystalLocs);
+    }
 
-        // 5秒後に魔王＆守護クリスタル召喚
-        new BukkitRunnable() {
+    private BukkitTask countdownTask;
+    private final List<BukkitTask> lightningTasks = new ArrayList<>();
+
+    private void startRaidCountdown(Location bossLoc, List<Location> crystalLocs) {
+        countdownTask = new BukkitRunnable() {
             int count = 3;
 
             @Override
@@ -128,6 +133,7 @@ public class DemonLordRaidManager implements Listener {
                     count--;
                     return;
                 }
+                countdownTask = null;
                 spawnDemonLordAndCrystals(bossLoc, crystalLocs);
                 cancel();
             }
@@ -199,14 +205,24 @@ public class DemonLordRaidManager implements Listener {
 
             @Override
             public void run() {
-                if (!raidActive || boss.isDead() || !boss.isValid()) {
+                if (!raidActive) {
                     cancel();
+                    return;
+                }
+                if (boss.isDead() || !boss.isValid()) {
+                    cancel();
+                    cleanup();
+                    gameManager.onDemonLordDefeated();
                     return;
                 }
                 tickCount++;
 
-                // クリスタル整理
+                // クリスタル・配下整理
                 crystalIds.removeIf(id -> {
+                    Entity e = Bukkit.getEntity(id);
+                    return e == null || e.isDead() || !e.isValid();
+                });
+                minionIds.removeIf(id -> {
                     Entity e = Bukkit.getEntity(id);
                     return e == null || e.isDead() || !e.isValid();
                 });
@@ -257,7 +273,7 @@ public class DemonLordRaidManager implements Listener {
         Location strikeLoc = target.getLocation().clone();
 
         // 2秒間の赤い予兆パーティクル
-        new BukkitRunnable() {
+        BukkitTask lt = new BukkitRunnable() {
             int step = 0;
 
             @Override
@@ -286,6 +302,7 @@ public class DemonLordRaidManager implements Listener {
                 }
             }
         }.runTaskTimer(plugin, 0L, 5L);
+        lightningTasks.add(lt);
     }
 
     private void castShockwave(WitherSkeleton boss) {
@@ -307,6 +324,7 @@ public class DemonLordRaidManager implements Listener {
         WitherSkeleton minion = (WitherSkeleton) loc.getWorld().spawnEntity(loc.clone().add(2, 0, 2), EntityType.WITHER_SKELETON);
         minion.customName(Component.text("魔王軍の親衛隊", NamedTextColor.RED));
         minion.setCustomNameVisible(true);
+        minion.setRemoveWhenFarAway(false);
         AttributeUtil.setMaxHealth(minion, 40.0);
         if (plugin.getMobAppearanceManager() != null) {
             plugin.getMobAppearanceManager().registerTrackedMob(minion, "魔王軍の親衛隊", 40.0);
@@ -334,8 +352,11 @@ public class DemonLordRaidManager implements Listener {
         if (entityId.equals(demonLordId)) {
             if (!crystalIds.isEmpty()) {
                 event.setDamage(event.getDamage() * 0.4);
-                if (event.getDamager() instanceof Player p) {
-                    p.sendActionBar(Component.text("⚠ 守護クリスタルが残っているためダメージ軽減中！", NamedTextColor.LIGHT_PURPLE));
+                Player attacker = null;
+                if (event.getDamager() instanceof Player p) attacker = p;
+                else if (event.getDamager() instanceof org.bukkit.entity.Projectile proj && proj.getShooter() instanceof Player p) attacker = p;
+                if (attacker != null) {
+                    attacker.sendActionBar(Component.text("⚠ 守護クリスタルが残っているためダメージ軽減中！", NamedTextColor.LIGHT_PURPLE));
                 }
             }
             return;
@@ -382,6 +403,12 @@ public class DemonLordRaidManager implements Listener {
 
     public void cleanup() {
         raidActive = false;
+        if (countdownTask != null) {
+            countdownTask.cancel();
+            countdownTask = null;
+        }
+        for (BukkitTask lt : lightningTasks) lt.cancel();
+        lightningTasks.clear();
         if (raidLoopTask != null) {
             raidLoopTask.cancel();
             raidLoopTask = null;
