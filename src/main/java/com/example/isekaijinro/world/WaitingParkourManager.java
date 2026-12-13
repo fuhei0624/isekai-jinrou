@@ -78,6 +78,23 @@ public class WaitingParkourManager implements Listener {
         }
     }
 
+    public void teleportToParkourResumeOrStart(Player player) {
+        UUID uuid = player.getUniqueId();
+        Integer cpIdx = playerCheckpoint.get(uuid);
+        if (cpIdx != null && cpIdx >= 1) {
+            teleportToParkourOrLobby(player);
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 1.3f);
+            player.sendMessage(Component.text("🏃 チェックポイント " + cpIdx + " から再開します！", NamedTextColor.GREEN));
+            return;
+        }
+        teleportToParkourStart(player);
+    }
+
+    public void cancelParkour(Player player) {
+        playerCheckpoint.remove(player.getUniqueId());
+        runStartMillis.remove(player.getUniqueId());
+    }
+
     public void teleportToParkourOrLobby(Player player) {
         List<Location> cps = arenaBuilder.getWaitingParkourCheckpoints();
         Integer cpIdx = playerCheckpoint.get(player.getUniqueId());
@@ -115,19 +132,23 @@ public class WaitingParkourManager implements Listener {
             long now = System.currentTimeMillis();
             if (now - jumpPadCooldown.getOrDefault(player.getUniqueId(), 0L) > 1200L) {
                 jumpPadCooldown.put(player.getUniqueId(), now);
-                player.setVelocity(new Vector(0.42, 1.28, -0.34));
+                player.setVelocity(new Vector(0.0, 1.25, 0.36));
                 player.playSound(to, Sound.ENTITY_SLIME_JUMP, 1.0f, 1.2f);
                 to.getWorld().spawnParticle(Particle.CLOUD, to.clone().add(0, 0.2, 0), 15, 0.3, 0.1, 0.3, 0.05);
             }
             return;
         }
 
-        // 2. 落下時の自動チェックポイント復帰
+        // 2. 落下時の自動チェックポイント復帰（チェックポイント到達後は広場床に落ちても即時復帰）
+        UUID uuid = player.getUniqueId();
+        int curCp = playerCheckpoint.getOrDefault(uuid, -1);
         double hDistSq = Math.pow(to.getX() - waitSpawn.getX(), 2) + Math.pow(to.getZ() - waitSpawn.getZ(), 2);
-        if (to.getY() < waitSpawn.getY() - 4.0 && hDistSq <= 65.0 * 65.0) {
+        boolean voidFall = to.getY() < waitSpawn.getY() - 3.5 && hDistSq <= 65.0 * 65.0;
+        boolean stageDrop = curCp >= 1 && to.getY() <= waitSpawn.getY() + 0.6;
+        if (voidFall || stageDrop) {
             teleportToParkourOrLobby(player);
             player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.7f, 1.4f);
-            if (playerCheckpoint.containsKey(player.getUniqueId())) {
+            if (curCp >= 0) {
                 player.sendActionBar(Component.text("↩ チェックポイントへ復帰しました！", NamedTextColor.YELLOW));
             } else {
                 player.sendActionBar(Component.text("↩ 天空の待機ロビーへ復帰しました！", NamedTextColor.AQUA));
@@ -135,12 +156,12 @@ public class WaitingParkourManager implements Listener {
             return;
         }
 
-        // 3. アスレチック スタート / チェックポイント / ゴール判定
+        // 3. アスレチック スタート / チェックポイント(1..N) / ゴール判定
         List<Location> cps = arenaBuilder.getWaitingParkourCheckpoints();
-        if (cps.size() < 4) return;
+        if (cps.size() < 2) return;
 
-        UUID uuid = player.getUniqueId();
         long now = System.currentTimeMillis();
+        int goalIdx = cps.size() - 1;
         for (int i = 0; i < cps.size(); i++) {
             Location cp = cps.get(i);
             if (!cp.getWorld().equals(to.getWorld())) continue;
@@ -156,16 +177,15 @@ public class WaitingParkourManager implements Listener {
                         player.playSound(cp, Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 1.2f);
                         player.sendActionBar(Component.text("🏃 天空アスレチック START！頂上を目指せ！", NamedTextColor.GREEN));
                     }
-                } else if (i == 1 || i == 2) {
-                    int cur = playerCheckpoint.getOrDefault(uuid, -1);
-                    if (cur < i) {
+                } else if (i < goalIdx) {
+                    if (curCp < i) {
                         playerCheckpoint.put(uuid, i);
                         runStartMillis.putIfAbsent(uuid, now);
                         player.playSound(cp, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.3f);
                         cp.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, cp.clone().add(0, 0.8, 0), 20, 0.4, 0.4, 0.4, 0);
                         player.sendActionBar(Component.text("🚩 チェックポイント " + i + " に到達！", NamedTextColor.GOLD));
                     }
-                } else if (i == 3) {
+                } else {
                     Long startTime = runStartMillis.remove(uuid);
                     playerCheckpoint.remove(uuid);
                     if (startTime != null) {

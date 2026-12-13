@@ -222,6 +222,15 @@ public class ArenaBuilder {
         }
     }
 
+    private void setLadder(World w, int x, int y, int z, BlockFace facing) {
+        Block b = w.getBlockAt(x, y, z);
+        b.setType(Material.LADDER, false);
+        if (b.getBlockData() instanceof org.bukkit.block.data.type.Ladder ladder) {
+            ladder.setFacing(facing);
+            b.setBlockData(ladder, false);
+        }
+    }
+
     private void setHangingLantern(World w, int x, int y, int z, boolean soul) {
         Block b = w.getBlockAt(x, y, z);
         b.setType(soul ? Material.SOUL_LANTERN : Material.LANTERN, false);
@@ -279,8 +288,8 @@ public class ArenaBuilder {
     // ════════════════════════════════════════════════════════════
     private void buildWaitingLobby(World w, int cx, int baseY, int cz) {
         int half = 24; // 49x49 天空島
-        clearVolume(w, cx, baseY, cz, half + 5, -5, 28);
-        addPerimeterBarriers(w, cx, cz, half + 4, baseY - 2, baseY + 26);
+        clearVolume(w, cx, baseY, cz, half + 5, -5, 34);
+        addPerimeterBarriers(w, cx, cz, half + 4, baseY - 2, baseY + 32);
 
         // 浮かぶ天空島の下層岩盤（先細りシルエット）
         for (int dx = -half; dx <= half; dx++) {
@@ -395,8 +404,8 @@ public class ArenaBuilder {
         setBlock(w, lx - 2, baseY + 1, lz + 4, Material.LECTERN);
         setBlock(w, lx - 1, baseY + 1, lz + 4, Material.FLOWER_POT);
 
-        // 南東：スライムジャンプ台 ＋ 展望ガラスデッキ (y = baseY + 7)
-        int jx = cx + 12, jz = cz + 14;
+        // 南側：スライムジャンプ台 ＋ 展望ガラスデッキ (y = baseY + 7)
+        int jx = cx, jz = cz + 13;
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 setBlock(w, jx + dx, baseY, jz + dz, (dx == 0 && dz == 0) ? Material.SLIME_BLOCK : Material.SEA_LANTERN);
@@ -404,26 +413,28 @@ public class ArenaBuilder {
         }
         setBlock(w, jx, baseY - 1, jz, Material.EMERALD_BLOCK);
 
-        // 展望ガラステラス (x: +15..+20, z: +7..+12, y = baseY + 7)
-        for (int dx = 15; dx <= 20; dx++) {
-            for (int dz = 7; dz <= 12; dz++) {
-                boolean rim = (dx == 15 || dx == 20 || dz == 7 || dz == 12);
+        // 南側の展望ガラステラス (x: -3..+3, z: +16..+20, y = baseY + 7)
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dz = 16; dz <= 20; dz++) {
+                boolean rim = (Math.abs(dx) == 3 || dz == 16 || dz == 20);
                 setBlock(w, cx + dx, baseY + 7, cz + dz, rim ? Material.QUARTZ_BRICKS : Material.CYAN_STAINED_GLASS);
-                if (rim && !((dx == 15) && (dz >= 9 && dz <= 10))) {
+                if (rim && !(dz == 16 && Math.abs(dx) <= 1)) {
                     setBlock(w, cx + dx, baseY + 8, cz + dz, Material.GLASS_PANE);
                 }
             }
         }
-        setPillar(w, cx + 15, baseY + 1, baseY + 7, cz + 7, Material.QUARTZ_PILLAR);
-        setPillar(w, cx + 20, baseY + 1, baseY + 7, cz + 7, Material.QUARTZ_PILLAR);
-        setPillar(w, cx + 20, baseY + 1, baseY + 7, cz + 12, Material.QUARTZ_PILLAR);
-        setBlock(w, cx + 15, baseY + 9, cz + 7, Material.LANTERN);
-        setBlock(w, cx + 20, baseY + 9, cz + 12, Material.LANTERN);
+        setPillar(w, cx - 3, baseY + 1, baseY + 7, cz + 16, Material.QUARTZ_PILLAR);
+        setPillar(w, cx + 3, baseY + 1, baseY + 7, cz + 16, Material.QUARTZ_PILLAR);
+        setPillar(w, cx - 3, baseY + 1, baseY + 7, cz + 20, Material.QUARTZ_PILLAR);
+        setPillar(w, cx + 3, baseY + 1, baseY + 7, cz + 20, Material.QUARTZ_PILLAR);
+        setBlock(w, cx - 3, baseY + 9, cz + 20, Material.LANTERN);
+        setBlock(w, cx + 3, baseY + 9, cz + 20, Material.LANTERN);
 
         // ════════════════════════════════════════════════════════
-        //  天空アスレチックコース（確実に踏破できる公平なジャンプ距離で設計）
+        //  天空アスレチックコース（4段階・3チェックポイントの本格コース）
+        //  ※ スタートから一段(+1)で確実に登れ、1マス跳躍・氷・細柱・ハシゴ・ネオ・頭上制限を収録
         // ════════════════════════════════════════════════════════
-        // Start Pad (cp0): 3x3 at (cx - 10, baseY, cz - 14)
+        // Start Pad (cp0): 3x3 at (cx - 10, baseY, cz - 14) ※東向きに出発しやすいゲート配置
         for (int dx = -11; dx <= -9; dx++) {
             for (int dz = -15; dz <= -13; dz++) {
                 setBlock(w, cx + dx, baseY, cz + dz, Material.QUARTZ_BRICKS);
@@ -431,91 +442,134 @@ public class ArenaBuilder {
         }
         setBlock(w, cx - 10, baseY, cz - 14, Material.EMERALD_BLOCK);
         setBlock(w, cx - 10, baseY + 1, cz - 14, Material.LIGHT_WEIGHTED_PRESSURE_PLATE);
-        // スタートゲート
+        // スタートゲート（西側縁）
         setPillar(w, cx - 11, baseY + 1, baseY + 3, cz - 15, Material.QUARTZ_PILLAR);
-        setPillar(w, cx - 9, baseY + 1, baseY + 3, cz - 15, Material.QUARTZ_PILLAR);
+        setPillar(w, cx - 11, baseY + 1, baseY + 3, cz - 13, Material.QUARTZ_PILLAR);
         setBlock(w, cx - 11, baseY + 4, cz - 15, Material.SEA_LANTERN);
-        setBlock(w, cx - 10, baseY + 4, cz - 15, Material.GOLD_BLOCK);
-        setBlock(w, cx - 9, baseY + 4, cz - 15, Material.SEA_LANTERN);
+        setBlock(w, cx - 11, baseY + 4, cz - 14, Material.GOLD_BLOCK);
+        setBlock(w, cx - 11, baseY + 4, cz - 13, Material.SEA_LANTERN);
         Location cp0 = new Location(w, cx - 9.5, baseY + 1, cz - 13.5, -90f, 0f);
 
-        // Stage 1: 桜の飛び石 (2x2 足場×7段, dx <= 3, dy <= +1)
-        int[][] stage1 = {
-                {-7, 2, -15}, {-4, 3, -16}, {-1, 3, -15},
-                {2, 4, -16}, {5, 5, -15}, {8, 5, -14}, {11, 6, -14}
-        };
-        for (int i = 0; i < stage1.length; i++) {
-            Material platMat = (i % 2 == 0) ? Material.CHERRY_PLANKS : Material.SMOOTH_QUARTZ;
-            buildParkourPad2x2(w, cx + stage1[i][0], baseY + stage1[i][1], cz + stage1[i][2], platMat);
-        }
+        // ── Stage 1: 桜の1マス飛び石 (y = +1 .. +5) ──
+        setBlock(w, cx - 7,  baseY + 1, cz - 14, Material.CHERRY_PLANKS);   // 最初は必ず +1 で登れる！
+        setBlock(w, cx - 4,  baseY + 2, cz - 15, Material.SMOOTH_QUARTZ);
+        setBlock(w, cx - 1,  baseY + 2, cz - 17, Material.CHERRY_PLANKS);
+        setBlock(w, cx + 3,  baseY + 2, cz - 17, Material.GOLD_BLOCK);      // 4マス走り跳び
+        setBlock(w, cx + 5,  baseY + 3, cz - 15, Material.CHERRY_PLANKS);
+        setBlock(w, cx + 8,  baseY + 4, cz - 15, Material.SMOOTH_QUARTZ);
+        setBlock(w, cx + 10, baseY + 4, cz - 18, Material.CHERRY_PLANKS);
+        setBlock(w, cx + 13, baseY + 5, cz - 18, Material.QUARTZ_PILLAR);
 
-        // Checkpoint 1 (cp1): 3x3 at (cx + 15, baseY + 6, cz - 14)
+        // Checkpoint 1 (cp1): 3x3 at (cx + 15, baseY + 5, cz - 14)
         for (int dx = 14; dx <= 16; dx++) {
             for (int dz = -15; dz <= -13; dz++) {
-                setBlock(w, cx + dx, baseY + 6, cz + dz, Material.CHERRY_PLANKS);
+                setBlock(w, cx + dx, baseY + 5, cz + dz, Material.CHERRY_PLANKS);
             }
         }
-        setBlock(w, cx + 15, baseY + 6, cz - 14, Material.GOLD_BLOCK);
-        setBlock(w, cx + 15, baseY + 7, cz - 14, Material.LIGHT_WEIGHTED_PRESSURE_PLATE);
-        setBlock(w, cx + 16, baseY + 7, cz - 15, Material.LANTERN);
-        Location cp1 = new Location(w, cx + 15.5, baseY + 7, cz - 13.5, 0f, 0f);
+        setBlock(w, cx + 15, baseY + 5, cz - 14, Material.GOLD_BLOCK);
+        setBlock(w, cx + 15, baseY + 6, cz - 14, Material.LIGHT_WEIGHTED_PRESSURE_PLATE);
+        setBlock(w, cx + 16, baseY + 6, cz - 15, Material.LANTERN);
+        Location cp1 = new Location(w, cx + 15.5, baseY + 6, cz - 13.5, 0f, 0f);
 
-        // Stage 2: 古代遺跡の柱渡り (2x2 足場×8段, dz <= 3, dy <= +1)
-        int[][] stage2 = {
-                {16, 7, -10}, {17, 8, -7}, {15, 9, -4}, {16, 9, -1},
-                {18, 10, 2}, {16, 11, 5}, {17, 11, 8}, {15, 12, 11}
-        };
-        for (int i = 0; i < stage2.length; i++) {
-            Material platMat = (i % 2 == 0) ? Material.PRISMARINE_BRICKS : Material.STONE_BRICKS;
-            buildParkourPad2x2(w, cx + stage2[i][0], baseY + stage2[i][1], cz + stage2[i][2], platMat);
-        }
+        // ── Stage 2: 青氷滑走 ＆ 細柱ジグザグ回廊 (y = +6 .. +9) ──
+        setBlock(w, cx + 15, baseY + 6, cz - 10, Material.BLUE_ICE);
+        setBlock(w, cx + 15, baseY + 6, cz - 9,  Material.BLUE_ICE);
+        setBlock(w, cx + 15, baseY + 6, cz - 5,  Material.BLUE_ICE);        // 4マス氷ジャンプ
+        setBlock(w, cx + 15, baseY + 6, cz - 4,  Material.BLUE_ICE);
+        setBlock(w, cx + 16, baseY + 7, cz - 1,  Material.PRISMARINE_BRICKS);
+        setBlock(w, cx + 18, baseY + 7, cz + 1,  Material.IRON_BARS);       // 細い鉄格子渡り
+        setBlock(w, cx + 16, baseY + 7, cz + 3,  Material.CYAN_STAINED_GLASS_PANE);
+        setBlock(w, cx + 18, baseY + 7, cz + 5,  Material.IRON_BARS);
+        setBlock(w, cx + 17, baseY + 8, cz + 8,  Material.PRISMARINE_BRICKS);
+        setBlock(w, cx + 17, baseY + 8, cz + 12, Material.SEA_LANTERN);     // 4マス跳躍
+        setBlock(w, cx + 15, baseY + 9, cz + 14, Material.PRISMARINE_BRICKS);
 
-        // Checkpoint 2 (cp2): 3x3 at (cx + 15, baseY + 12, cz + 15)
+        // Checkpoint 2 (cp2): 3x3 at (cx + 15, baseY + 10, cz + 18)
         for (int dx = 14; dx <= 16; dx++) {
-            for (int dz = 14; dz <= 16; dz++) {
-                setBlock(w, cx + dx, baseY + 12, cz + dz, Material.PRISMARINE_BRICKS);
+            for (int dz = 17; dz <= 19; dz++) {
+                setBlock(w, cx + dx, baseY + 10, cz + dz, Material.PRISMARINE_BRICKS);
             }
         }
-        setBlock(w, cx + 15, baseY + 12, cz + 15, Material.DIAMOND_BLOCK);
-        setBlock(w, cx + 15, baseY + 13, cz + 15, Material.LIGHT_WEIGHTED_PRESSURE_PLATE);
-        setBlock(w, cx + 16, baseY + 13, cz + 16, Material.SOUL_LANTERN);
-        Location cp2 = new Location(w, cx + 15.5, baseY + 13, cz + 15.5, 90f, 0f);
+        setBlock(w, cx + 15, baseY + 10, cz + 18, Material.DIAMOND_BLOCK);
+        setBlock(w, cx + 15, baseY + 11, cz + 18, Material.LIGHT_WEIGHTED_PRESSURE_PLATE);
+        setBlock(w, cx + 16, baseY + 11, cz + 19, Material.SOUL_LANTERN);
+        Location cp2 = new Location(w, cx + 15.5, baseY + 11, cz + 18.5, 90f, 0f);
 
-        // Stage 3: 蒼空クリスタル昇竜 (2x2 足場×9段, delta <= 3, dy <= +1)
-        int[][] stage3 = {
-                {11, 13, 16}, {8, 14, 17}, {5, 14, 15}, {2, 15, 16},
-                {-1, 16, 15}, {-3, 16, 13}, {-4, 17, 10}, {-3, 17, 7}, {-2, 18, 4}
-        };
-        for (int i = 0; i < stage3.length; i++) {
-            Material platMat = (i % 3 == 0) ? Material.AMETHYST_BLOCK
-                    : (i % 3 == 1 ? Material.CYAN_STAINED_GLASS : Material.SEA_LANTERN);
-            buildParkourPad2x2(w, cx + stage3[i][0], baseY + stage3[i][1], cz + stage3[i][2], platMat);
+        // ── Stage 3: ハシゴ跳躍 ＆ ネオジャンプ (y = +11 .. +17) ──
+        setBlock(w, cx + 11, baseY + 11, cz + 18, Material.DEEPSLATE_BRICKS);
+        // ネオ・ラップ #1（壁回り込み）
+        setBlock(w, cx + 9,  baseY + 12, cz + 18, Material.CHISELED_DEEPSLATE);
+        setBlock(w, cx + 9,  baseY + 13, cz + 18, Material.CHISELED_DEEPSLATE);
+        setBlock(w, cx + 8,  baseY + 11, cz + 18, Material.AMETHYST_BLOCK);
+        setBlock(w, cx + 5,  baseY + 12, cz + 17, Material.DEEPSLATE_TILES);
+        // ハシゴ壁 #1（東向きハシゴを登って上へ）
+        for (int y = baseY + 12; y <= baseY + 14; y++) {
+            setBlock(w, cx + 2, y, cz + 17, Material.POLISHED_BASALT);
+            setLadder(w, cx + 3, y, cz + 17, BlockFace.EAST);
         }
+        setBlock(w, cx - 2,  baseY + 14, cz + 17, Material.CRYING_OBSIDIAN); // 4マス跳躍
+        setBlock(w, cx - 5,  baseY + 15, cz + 16, Material.DEEPSLATE_TILES);
+        // ハシゴ壁 #2（南向きハシゴ）
+        for (int y = baseY + 15; y <= baseY + 17; y++) {
+            setBlock(w, cx - 7, y, cz + 14, Material.POLISHED_BASALT);
+            setLadder(w, cx - 7, y, cz + 15, BlockFace.SOUTH);
+        }
+        setBlock(w, cx - 11, baseY + 17, cz + 14, Material.SEA_LANTERN);     // 4マス跳躍
 
-        // Goal Summit Shrine (cp3): 5x5 at (cx, baseY + 18, cz)
+        // Checkpoint 3 (cp3): 3x3 at (cx - 14, baseY + 17, cz + 11)
+        for (int dx = -15; dx <= -13; dx++) {
+            for (int dz = 10; dz <= 12; dz++) {
+                setBlock(w, cx + dx, baseY + 17, cz + dz, Material.POLISHED_BLACKSTONE_BRICKS);
+            }
+        }
+        setBlock(w, cx - 14, baseY + 17, cz + 11, Material.NETHERITE_BLOCK);
+        setBlock(w, cx - 14, baseY + 18, cz + 11, Material.LIGHT_WEIGHTED_PRESSURE_PLATE);
+        setBlock(w, cx - 15, baseY + 18, cz + 10, Material.SOUL_LANTERN);
+        Location cp3 = new Location(w, cx - 13.5, baseY + 18, cz + 11.5, 180f, 0f);
+
+        // ── Stage 4: 蒼空クリスタル極限昇竜 (y = +18 .. +22) ──
+        setBlock(w, cx - 14, baseY + 18, cz + 7, Material.AMETHYST_BLOCK);
+        setBlock(w, cx - 14, baseY + 18, cz + 4, Material.END_ROD);         // エンドロッド超精密渡り
+        setBlock(w, cx - 12, baseY + 18, cz + 2, Material.END_ROD);
+        setBlock(w, cx - 10, baseY + 19, cz,     Material.SEA_LANTERN);
+        setBlock(w, cx - 10, baseY + 19, cz - 4, Material.PURPLE_STAINED_GLASS); // 4マス跳躍
+        // 低天井ヘッドヒッター跳躍（y = baseY + 22 の天井下を潜り抜ける）
+        setBlock(w, cx - 9,  baseY + 22, cz - 5, Material.OBSIDIAN);
+        setBlock(w, cx - 8,  baseY + 22, cz - 6, Material.OBSIDIAN);
+        setBlock(w, cx - 7,  baseY + 19, cz - 6, Material.AMETHYST_BLOCK);
+        setBlock(w, cx - 4,  baseY + 20, cz - 7, Material.MAGENTA_STAINED_GLASS);
+        setBlock(w, cx - 2,  baseY + 20, cz - 5, Material.IRON_BARS);
+        setBlock(w, cx + 1,  baseY + 21, cz - 5, Material.AMETHYST_BLOCK);
+        // ネオ・ラップ #2（最終試練の壁回り込み）
+        setBlock(w, cx + 1,  baseY + 22, cz - 3, Material.PURPUR_PILLAR);
+        setBlock(w, cx + 1,  baseY + 23, cz - 3, Material.PURPUR_PILLAR);
+        setBlock(w, cx + 1,  baseY + 21, cz - 2, Material.GOLD_BLOCK);
+
+        // Goal Summit Shrine (cp4): 5x5 at (cx, baseY + 22, cz + 2)
         for (int dx = -2; dx <= 2; dx++) {
-            for (int dz = -2; dz <= 2; dz++) {
-                boolean rim = (Math.abs(dx) == 2 || Math.abs(dz) == 2);
-                setBlock(w, cx + dx, baseY + 18, cz + dz, rim ? Material.GOLD_BLOCK : Material.QUARTZ_BRICKS);
+            for (int dz = 0; dz <= 4; dz++) {
+                boolean rim = (Math.abs(dx) == 2 || dz == 0 || dz == 4);
+                setBlock(w, cx + dx, baseY + 22, cz + dz, rim ? Material.GOLD_BLOCK : Material.QUARTZ_BRICKS);
             }
         }
-        setBlock(w, cx, baseY + 18, cz, Material.EMERALD_BLOCK);
-        setBlock(w, cx, baseY + 19, cz, Material.HEAVY_WEIGHTED_PRESSURE_PLATE);
-        setBlock(w, cx, baseY + 18, cz - 2, Material.IRON_BLOCK);
-        setBlock(w, cx, baseY + 19, cz - 2, Material.BEACON);
-        setBlock(w, cx - 2, baseY + 19, cz - 2, Material.END_ROD);
-        setBlock(w, cx + 2, baseY + 19, cz - 2, Material.END_ROD);
-        setBlock(w, cx - 2, baseY + 19, cz + 2, Material.END_ROD);
-        setBlock(w, cx + 2, baseY + 19, cz + 2, Material.END_ROD);
-        Location cp3 = new Location(w, cx + 0.5, baseY + 19, cz + 0.5, 180f, 0f);
+        setBlock(w, cx, baseY + 22, cz + 2, Material.EMERALD_BLOCK);
+        setBlock(w, cx, baseY + 23, cz + 2, Material.HEAVY_WEIGHTED_PRESSURE_PLATE);
+        setBlock(w, cx, baseY + 22, cz + 4, Material.IRON_BLOCK);
+        setBlock(w, cx, baseY + 23, cz + 4, Material.BEACON);
+        setBlock(w, cx - 2, baseY + 23, cz, Material.END_ROD);
+        setBlock(w, cx + 2, baseY + 23, cz, Material.END_ROD);
+        setBlock(w, cx - 2, baseY + 23, cz + 4, Material.END_ROD);
+        setBlock(w, cx + 2, baseY + 23, cz + 4, Material.END_ROD);
+        Location cp4 = new Location(w, cx + 0.5, baseY + 23, cz + 2.5, 0f, 0f);
 
         waitingParkourCheckpoints.add(cp0);
         waitingParkourCheckpoints.add(cp1);
         waitingParkourCheckpoints.add(cp2);
         waitingParkourCheckpoints.add(cp3);
+        waitingParkourCheckpoints.add(cp4);
 
         // 旧ホログラム掃除
-        for (Entity e : w.getNearbyEntities(new Location(w, cx + 0.5, baseY + 10, cz + 0.5), 42, 32, 42)) {
+        for (Entity e : w.getNearbyEntities(new Location(w, cx + 0.5, baseY + 12, cz + 0.5), 44, 34, 44)) {
             if (e instanceof TextDisplay) e.remove();
         }
 
@@ -533,20 +587,15 @@ public class ArenaBuilder {
         spawnHologram(new Location(w, jx + 0.5, baseY + 2.8, jz + 0.5),
                 "§a§l🚀 天空ジャンプ台\n§f乗ると展望ガラスデッキへ大ジャンプ！");
         spawnHologram(cp0.clone().add(0, 2.3, 0),
-                "§a§l🏃 天空アスレチック START！\n§f落ちてしまっても自動でチェックポイントへ復帰！");
+                "§a§l🏃 天空アスレチック START！（全4ステージ・上級仕様）\n§f落ちてしまっても自動でチェックポイントへ復帰！");
         spawnHologram(cp1.clone().add(0, 2.2, 0),
-                "§e§l🚩 チェックポイント 1");
+                "§e§l🚩 チェックポイント 1（氷・細柱エリア突入）");
         spawnHologram(cp2.clone().add(0, 2.2, 0),
-                "§b§l🚩 チェックポイント 2");
-        spawnHologram(cp3.clone().add(0, 2.6, 0),
+                "§b§l🚩 チェックポイント 2（ハシゴ・ネオエリア突入）");
+        spawnHologram(cp3.clone().add(0, 2.2, 0),
+                "§5§l🚩 チェックポイント 3（最終クリスタル昇竜エリア）");
+        spawnHologram(cp4.clone().add(0, 2.6, 0),
                 "§6§l🏆 天空アスレチック GOAL！\n§f踏むとクリアタイム記録＆花火でお祝い！");
-    }
-
-    private void buildParkourPad2x2(World w, int bx, int y, int bz, Material mat) {
-        setBlock(w, bx, y, bz, mat);
-        setBlock(w, bx + 1, y, bz, mat);
-        setBlock(w, bx, y, bz + 1, mat);
-        setBlock(w, bx + 1, y, bz + 1, mat);
     }
 
     private void buildCherryTree(World w, int tx, int baseY, int tz) {

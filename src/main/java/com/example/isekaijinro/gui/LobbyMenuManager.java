@@ -334,13 +334,16 @@ public class LobbyMenuManager implements Listener {
                 return;
             }
             if (event.isRightClick()) {
+                if (plugin.getWaitingParkourManager() != null) {
+                    plugin.getWaitingParkourManager().cancelParkour(player);
+                }
                 var waitLoc = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getWaitingLobbySpawn() : null;
                 if (waitLoc != null) {
                     player.teleport(waitLoc);
                     player.sendMessage(Component.text("⛅ 天空の待機ロビー中央へ移動しました。", NamedTextColor.AQUA));
                 }
             } else if (plugin.getWaitingParkourManager() != null) {
-                plugin.getWaitingParkourManager().teleportToParkourStart(player);
+                plugin.getWaitingParkourManager().teleportToParkourResumeOrStart(player);
             }
         } else if (name.contains("遊び方")) {
             openGuideGUI(player);
