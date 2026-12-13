@@ -1,4 +1,4 @@
-# ⚔️ 異世界冒険者×人狼 v2.2
+# ⚔️ 異世界冒険者×人狼 v2.2.1
 
 > **「投票なし・完全アクション推理人狼」×「配布ワールド不要の自動建築」×「声なし＆視聴者参加型対応」**
 > Minecraft Paper サーバーに `.jar` を1つ入れるだけで遊べる本格ハイブリッド RPG × 推理人狼プラグイン！
@@ -32,8 +32,8 @@
 
 | 項目 | 要件 |
 |---|---|
-| サーバーソフト | **Paper** (1.21.1 〜 26.1.2) |
-| Java | **Java 21** 以上 |
+| サーバーソフト | **Purpur / Paper** (26.4) |
+| Java | **Java 25** 以上 |
 
 1. [GitHub Releases](https://github.com/fuhei0624/isekai-jinrou/releases/latest) から最新の `IsekaiJinro.jar` をダウンロードし、サーバーの `plugins/` フォルダに入れる
 2. サーバー起動後、OP権限で **`/setupworld`** を実行

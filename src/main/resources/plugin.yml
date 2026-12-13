@@ -1,7 +1,7 @@
 name: IsekaiJinro
-version: 2.2.0
+version: 2.2.1
 main: com.example.isekaijinro.IsekaiJinroPlugin
-api-version: '1.21'
+api-version: '26.4'
 author: fuhei0624
 description: 異世界冒険者×人狼 - 投票なし完全アクション型・自動建築・VCなし合図・本格推理ギミック対応
 

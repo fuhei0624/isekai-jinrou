@@ -126,7 +126,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
             if (getCommand(c) != null) getCommand(c).setExecutor(this::onAnyCommand);
         }
 
-        getLogger().info("異世界冒険者×人狼 v2.2.0 プラグインが有効になりました！");
+        getLogger().info("異世界冒険者×人狼 v2.2.1 プラグインが有効になりました！");
     }
 
     @Override
