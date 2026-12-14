@@ -25,7 +25,10 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.potion.PotionType;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 
 /**
@@ -74,6 +77,7 @@ public class GuildAppraiserManager implements Listener {
             meta.displayName(Component.text(name, color));
             meta.lore(List.of(
                     Component.text("ギルド鑑定士に渡すと中身を鑑定できる！", NamedTextColor.GRAY),
+                    Component.text("スニーク+右クリックで所持中の秘宝を一括鑑定！", NamedTextColor.YELLOW),
                     Component.text("エメラルド・魔石・特殊品・伝説武器のチャンス！", NamedTextColor.LIGHT_PURPLE)
             ));
             item.setItemMeta(meta);
@@ -101,9 +105,15 @@ public class GuildAppraiserManager implements Listener {
             data = playerManager.getPlayerData(player.getUniqueId());
         }
 
+        // スニーク+右クリック: 所持中の未鑑定秘宝を一括鑑定
+        if (player.isSneaking()) {
+            appraiseAllUnidentifiedLoot(player, data);
+            return;
+        }
+
         ItemStack item = player.getInventory().getItemInMainHand();
         if (item.getType() == Material.AIR) {
-            player.sendMessage(Component.text("ギルド鑑定士: 「売りたい素材や『未鑑定の秘宝』を右手に持って話しかけてください！」", NamedTextColor.GRAY));
+            player.sendMessage(Component.text("ギルド鑑定士: 「売りたい素材や『未鑑定の秘宝』を右手に持って話しかけてください！（スニーク+右で秘宝を一括鑑定）」", NamedTextColor.GRAY));
             player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
             return;
         }
@@ -178,29 +188,43 @@ public class GuildAppraiserManager implements Listener {
         }
     }
 
-    private void appraiseLootGacha(Player player, PlayerData data, ItemStack item) {
-        String id = ItemKeyUtil.getId(item);
-        item.setAmount(item.getAmount() - 1);
+    private static class RollResult {
+        int emeralds = 0;
+        int magicStones = 0;
+        final List<ItemStack> items = new ArrayList<>();
+        final List<String> legendaryNames = new ArrayList<>();
+    }
 
-        Random rng = new Random();
+    private String resolveDisplayName(ItemStack item) {
+        if (item != null && item.hasItemMeta() && item.getItemMeta().displayName() != null) {
+            return PlainTextComponentSerializer.plainText().serialize(item.getItemMeta().displayName());
+        }
+        return item != null ? item.getType().name() : "";
+    }
+
+    private void rollSingleUnidentified(String id, Random rng, RollResult res, Player singlePlayerNotify) {
         int roll = rng.nextInt(100);
-        villagerBurst(player);
-
         if (ItemKeyUtil.UNIDENTIFIED_GOLD.equals(id)) {
             if (roll < 18) {
                 ItemStack leg = LegendaryWeaponManager.createRandomLegendary();
-                giveOrDrop(player, leg);
-                player.sendMessage(Component.text("🌟 【大当たり！】古代秘宝から伝説武器を引き当てた！！", NamedTextColor.GOLD));
-                player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1.2f);
+                res.items.add(leg);
+                res.legendaryNames.add(resolveDisplayName(leg));
+                if (singlePlayerNotify != null) {
+                    singlePlayerNotify.sendMessage(Component.text("🌟 【大当たり！】古代秘宝から伝説武器を引き当てた！！", NamedTextColor.GOLD));
+                }
             } else if (roll < 50) {
-                ItemStack art = ArtifactManager.getRandomArtifact();
-                giveOrDrop(player, art, ShopManager.createMagicStone(2));
-                player.sendMessage(Component.text("✨ 【鑑定成功】特殊アイテム ＋ 魔石×2 を獲得！", NamedTextColor.LIGHT_PURPLE));
+                res.items.add(ArtifactManager.getRandomArtifact());
+                res.magicStones += 2;
+                if (singlePlayerNotify != null) {
+                    singlePlayerNotify.sendMessage(Component.text("✨ 【鑑定成功】特殊アイテム ＋ 魔石×2 を獲得！", NamedTextColor.LIGHT_PURPLE));
+                }
             } else {
                 int eme = 4000 + rng.nextInt(4001);
-                data.addEmeralds(eme);
-                giveOrDrop(player, ShopManager.createMagicStone(2));
-                player.sendMessage(Component.text("💰 【鑑定成功】" + eme + "E ＋ 魔石×2 を獲得！", NamedTextColor.AQUA));
+                res.emeralds += eme;
+                res.magicStones += 2;
+                if (singlePlayerNotify != null) {
+                    singlePlayerNotify.sendMessage(Component.text("💰 【鑑定成功】" + eme + "E ＋ 魔石×2 を獲得！", NamedTextColor.AQUA));
+                }
             }
             return;
         }
@@ -208,30 +232,40 @@ public class GuildAppraiserManager implements Listener {
         if (ItemKeyUtil.UNIDENTIFIED_SILVER.equals(id)) {
             if (roll < 6) {
                 ItemStack leg = LegendaryWeaponManager.createRandomLegendary();
-                giveOrDrop(player, leg);
-                player.sendMessage(Component.text("🌟 【超幸運！】銀の秘宝から伝説武器を引き当てた！！", NamedTextColor.GOLD));
-                player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1.2f);
+                res.items.add(leg);
+                res.legendaryNames.add(resolveDisplayName(leg));
+                if (singlePlayerNotify != null) {
+                    singlePlayerNotify.sendMessage(Component.text("🌟 【超幸運！】銀の秘宝から伝説武器を引き当てた！！", NamedTextColor.GOLD));
+                }
             } else if (roll < 35) {
-                giveOrDrop(player, ArtifactManager.getRandomArtifact());
-                player.sendMessage(Component.text("✨ 【鑑定成功】特殊アイテムを獲得！", NamedTextColor.LIGHT_PURPLE));
+                res.items.add(ArtifactManager.getRandomArtifact());
+                if (singlePlayerNotify != null) {
+                    singlePlayerNotify.sendMessage(Component.text("✨ 【鑑定成功】特殊アイテムを獲得！", NamedTextColor.LIGHT_PURPLE));
+                }
             } else if (roll < 70) {
                 int eme = 1800 + rng.nextInt(1701);
-                data.addEmeralds(eme);
-                giveOrDrop(player, ShopManager.createMagicStone(1));
-                player.sendMessage(Component.text("💎 【鑑定成功】" + eme + "E ＋ 魔石×1 を獲得！", NamedTextColor.AQUA));
+                res.emeralds += eme;
+                res.magicStones += 1;
+                if (singlePlayerNotify != null) {
+                    singlePlayerNotify.sendMessage(Component.text("💎 【鑑定成功】" + eme + "E ＋ 魔石×1 を獲得！", NamedTextColor.AQUA));
+                }
             } else {
-                data.addEmeralds(2500);
-                giveOrDrop(player, new ItemStack(Material.ENDER_PEARL, 2));
-                player.sendMessage(Component.text("💎 【鑑定成功】2500E ＋ エンダーパール×2 を獲得！", NamedTextColor.GREEN));
+                res.emeralds += 2500;
+                res.items.add(new ItemStack(Material.ENDER_PEARL, 2));
+                if (singlePlayerNotify != null) {
+                    singlePlayerNotify.sendMessage(Component.text("💎 【鑑定成功】2500E ＋ エンダーパール×2 を獲得！", NamedTextColor.GREEN));
+                }
             }
             return;
         }
 
         // BRONZE
         if (roll < 6) {
-            giveOrDrop(player, ShopManager.createMagicStone(1));
-            data.addEmeralds(400);
-            player.sendMessage(Component.text("📦 【鑑定成功・大当たり】400E ＋ 魔石×1 を獲得！", NamedTextColor.LIGHT_PURPLE));
+            res.magicStones += 1;
+            res.emeralds += 400;
+            if (singlePlayerNotify != null) {
+                singlePlayerNotify.sendMessage(Component.text("📦 【鑑定成功・大当たり】400E ＋ 魔石×1 を獲得！", NamedTextColor.LIGHT_PURPLE));
+            }
         } else if (roll < 30) {
             ItemStack pot = new ItemStack(Material.POTION);
             if (pot.getItemMeta() instanceof PotionMeta pm) {
@@ -239,9 +273,11 @@ public class GuildAppraiserManager implements Listener {
                 pm.displayName(Component.text("回復ポーション", NamedTextColor.LIGHT_PURPLE));
                 pot.setItemMeta(pm);
             }
-            giveOrDrop(player, pot);
-            data.addEmeralds(400);
-            player.sendMessage(Component.text("📦 【鑑定成功】400E ＋ 回復ポーションを獲得！", NamedTextColor.GREEN));
+            res.items.add(pot);
+            res.emeralds += 400;
+            if (singlePlayerNotify != null) {
+                singlePlayerNotify.sendMessage(Component.text("📦 【鑑定成功】400E ＋ 回復ポーションを獲得！", NamedTextColor.GREEN));
+            }
         } else if (roll < 45) {
             ItemStack pot = new ItemStack(Material.POTION);
             if (pot.getItemMeta() instanceof PotionMeta pm) {
@@ -249,16 +285,112 @@ public class GuildAppraiserManager implements Listener {
                 pm.displayName(Component.text("俊足ポーション", NamedTextColor.LIGHT_PURPLE));
                 pot.setItemMeta(pm);
             }
-            giveOrDrop(player, pot);
-            data.addEmeralds(400);
-            player.sendMessage(Component.text("📦 【鑑定成功】400E ＋ 俊足ポーションを獲得！", NamedTextColor.AQUA));
+            res.items.add(pot);
+            res.emeralds += 400;
+            if (singlePlayerNotify != null) {
+                singlePlayerNotify.sendMessage(Component.text("📦 【鑑定成功】400E ＋ 俊足ポーションを獲得！", NamedTextColor.AQUA));
+            }
         } else if (roll < 56) {
-            giveOrDrop(player, ArtifactManager.createFlare());
-            player.sendMessage(Component.text("📦 【鑑定成功】🔦 発光フレアを獲得！", NamedTextColor.YELLOW));
+            res.items.add(ArtifactManager.createFlare());
+            if (singlePlayerNotify != null) {
+                singlePlayerNotify.sendMessage(Component.text("📦 【鑑定成功】🔦 発光フレアを獲得！", NamedTextColor.YELLOW));
+            }
         } else {
             int eme = 500 + rng.nextInt(501);
-            data.addEmeralds(eme);
-            player.sendMessage(Component.text("📦 【鑑定成功】" + eme + "E を獲得！", NamedTextColor.AQUA));
+            res.emeralds += eme;
+            if (singlePlayerNotify != null) {
+                singlePlayerNotify.sendMessage(Component.text("📦 【鑑定成功】" + eme + "E を獲得！", NamedTextColor.AQUA));
+            }
+        }
+    }
+
+    private void grantRollResult(Player player, PlayerData data, RollResult res) {
+        if (res.emeralds > 0) data.addEmeralds(res.emeralds);
+        int stonesLeft = res.magicStones;
+        while (stonesLeft > 0) {
+            int batch = Math.min(64, stonesLeft);
+            giveOrDrop(player, ShopManager.createMagicStone(batch));
+            stonesLeft -= batch;
+        }
+        if (!res.items.isEmpty()) {
+            giveOrDrop(player, res.items.toArray(new ItemStack[0]));
+        }
+        if (!res.legendaryNames.isEmpty()) {
+            player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1.2f);
+        }
+    }
+
+    private void appraiseLootGacha(Player player, PlayerData data, ItemStack item) {
+        String id = ItemKeyUtil.getId(item);
+        item.setAmount(item.getAmount() - 1);
+
+        RollResult res = new RollResult();
+        rollSingleUnidentified(id, new Random(), res, player);
+        villagerBurst(player);
+        grantRollResult(player, data, res);
+    }
+
+    private void appraiseAllUnidentifiedLoot(Player player, PlayerData data) {
+        var inv = player.getInventory();
+        int totalCount = 0;
+        List<String> lootIds = new ArrayList<>();
+
+        for (int i = 0; i < 36; i++) {
+            ItemStack st = inv.getItem(i);
+            if (ItemKeyUtil.isUnidentifiedLoot(st)) {
+                String id = ItemKeyUtil.getId(st);
+                int amt = st.getAmount();
+                for (int k = 0; k < amt; k++) lootIds.add(id);
+                totalCount += amt;
+                inv.setItem(i, null);
+            }
+        }
+        ItemStack off = inv.getItemInOffHand();
+        if (ItemKeyUtil.isUnidentifiedLoot(off)) {
+            String id = ItemKeyUtil.getId(off);
+            int amt = off.getAmount();
+            for (int k = 0; k < amt; k++) lootIds.add(id);
+            totalCount += amt;
+            inv.setItemInOffHand(null);
+        }
+
+        if (totalCount == 0) {
+            player.sendMessage(Component.text("ギルド鑑定士: 「インベントリに『未鑑定の秘宝』がありません！（通常右クリックで手に持った素材の売却ができます）」", NamedTextColor.GRAY));
+            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
+            return;
+        }
+
+        RollResult res = new RollResult();
+        Random rng = new Random();
+        for (String id : lootIds) {
+            rollSingleUnidentified(id, rng, res, null);
+        }
+
+        villagerBurst(player);
+        grantRollResult(player, data, res);
+
+        player.sendMessage(Component.text("🔮 【一括鑑定完了】秘宝 " + totalCount + "個 を鑑定しました！", NamedTextColor.GOLD));
+        if (res.emeralds > 0 || res.magicStones > 0) {
+            player.sendMessage(Component.text("  💰 獲得合計: " + res.emeralds + "E"
+                    + (res.magicStones > 0 ? " ＋ 魔石×" + res.magicStones : ""), NamedTextColor.AQUA));
+        }
+        if (!res.items.isEmpty()) {
+            Map<String, Integer> counts = new LinkedHashMap<>();
+            for (ItemStack it : res.items) {
+                counts.merge(resolveDisplayName(it), it.getAmount(), Integer::sum);
+            }
+            StringBuilder sb = new StringBuilder("  🎁 獲得アイテム: ");
+            boolean first = true;
+            for (var e : counts.entrySet()) {
+                if (!first) sb.append(", ");
+                sb.append(e.getKey());
+                if (e.getValue() > 1) sb.append("×").append(e.getValue());
+                first = false;
+            }
+            player.sendMessage(Component.text(sb.toString(), NamedTextColor.LIGHT_PURPLE));
+        }
+        if (!res.legendaryNames.isEmpty()) {
+            player.sendMessage(Component.text("🌟 【伝説排出！】" + String.join(" / ", res.legendaryNames), NamedTextColor.GOLD));
         }
     }
 

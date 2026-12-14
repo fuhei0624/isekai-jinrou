@@ -464,14 +464,22 @@ public class ShopManager implements Listener {
 
             if (itemName.contains("防具")) {
                 String pfx = clickedItem.getType().name().split("_")[0];
-                ItemStack[] set = {
+                int equippedCount = equipOrGiveArmor(
+                        player,
                         decorateArmor(new ItemStack(Material.valueOf(pfx + "_HELMET")), reqRank),
                         decorateArmor(new ItemStack(Material.valueOf(pfx + "_CHESTPLATE")), reqRank),
                         decorateArmor(new ItemStack(Material.valueOf(pfx + "_LEGGINGS")), reqRank),
-                        decorateArmor(new ItemStack(Material.valueOf(pfx + "_BOOTS")), reqRank)
-                };
-                giveOrDrop(player, set);
-            } else if (itemName.equals("【占い】真実の巻物") || itemName.equals("【復活】不死鳥の羽")) {
+                        decorateArmor(new ItemStack(Material.valueOf(pfx + "_BOOTS")), reqRank));
+                if (equippedCount > 0) {
+                    player.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_IRON, 1.0f, 1.0f);
+                    player.sendMessage(Component.text(itemName + " を購入しました！（空き防具スロットへ自動装着）", NamedTextColor.GREEN));
+                } else {
+                    player.sendMessage(Component.text(itemName + " を購入しました！", NamedTextColor.GREEN));
+                    player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f);
+                }
+                return;
+            } else if (itemName.equals("パン (5個)") || itemName.equals("矢 (16本)")
+                    || itemName.equals("【占い】真実の巻物") || itemName.equals("【復活】不死鳥の羽")) {
                 giveOrDrop(player, giveItem);
             } else {
                 ItemMeta meta = giveItem.getItemMeta();
@@ -486,6 +494,37 @@ public class ShopManager implements Listener {
         }
     }
 
+    private int equipOrGiveArmor(Player player, ItemStack helmet, ItemStack chest, ItemStack legs, ItemStack boots) {
+        var inv = player.getInventory();
+        int equipped = 0;
+        List<ItemStack> overflow = new ArrayList<>();
+
+        if (isAir(inv.getHelmet())) { inv.setHelmet(helmet); equipped++; } else overflow.add(helmet);
+        if (isAir(inv.getChestplate())) { inv.setChestplate(chest); equipped++; } else overflow.add(chest);
+        if (isAir(inv.getLeggings())) { inv.setLeggings(legs); equipped++; } else overflow.add(legs);
+        if (isAir(inv.getBoots())) { inv.setBoots(boots); equipped++; } else overflow.add(boots);
+
+        if (!overflow.isEmpty()) {
+            giveOrDrop(player, overflow.toArray(new ItemStack[0]));
+        }
+        return equipped;
+    }
+
+    private boolean isAir(ItemStack item) {
+        return item == null || item.getType().isAir();
+    }
+
+    private ItemStack createPurchasedPotion(String name, PotionType type, String desc) {
+        ItemStack item = new ItemStack(Material.POTION);
+        if (item.getItemMeta() instanceof PotionMeta pm) {
+            pm.setBasePotionType(type);
+            pm.displayName(Component.text(name, NamedTextColor.LIGHT_PURPLE));
+            pm.lore(List.of(Component.text(desc, NamedTextColor.GRAY)));
+            item.setItemMeta(pm);
+        }
+        return item;
+    }
+
     private void giveOrDrop(Player player, ItemStack... items) {
         for (ItemStack left : player.getInventory().addItem(items).values()) {
             player.getWorld().dropItemNaturally(player.getLocation(), left);
@@ -497,10 +536,10 @@ public class ShopManager implements Listener {
         ItemStack give;
         if (itemName.equals("回復ポーション")) {
             price = 1200;
-            give = createPotionShopItem("回復ポーション", 0, PotionType.STRONG_HEALING, "");
+            give = createPurchasedPotion("回復ポーション", PotionType.STRONG_HEALING, "飲むと即座に体力を回復する");
         } else if (itemName.equals("俊足ポーション")) {
             price = 1200;
-            give = createPotionShopItem("俊足ポーション", 0, PotionType.STRONG_SWIFTNESS, "");
+            give = createPurchasedPotion("俊足ポーション", PotionType.STRONG_SWIFTNESS, "飲むと移動速度が大幅に上がる");
         } else if (itemName.equals("エンダーパール (2個)")) {
             price = 2000;
             give = new ItemStack(Material.ENDER_PEARL, 2);
@@ -532,7 +571,7 @@ public class ShopManager implements Listener {
             return;
         }
         data.removeEmeralds(price);
-        player.getInventory().addItem(give);
+        giveOrDrop(player, give);
         player.sendMessage(Component.text(itemName + " を購入しました！", NamedTextColor.GREEN));
         player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f);
     }

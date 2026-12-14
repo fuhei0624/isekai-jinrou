@@ -4,6 +4,7 @@ import com.example.isekaijinro.IsekaiJinroPlugin;
 import com.example.isekaijinro.core.GameManager;
 import com.example.isekaijinro.core.GameState;
 import com.example.isekaijinro.player.PlayerData;
+import com.example.isekaijinro.util.ItemKeyUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.title.Title;
@@ -21,15 +22,26 @@ import org.bukkit.entity.Firework;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.FireworkMeta;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -48,21 +60,123 @@ public class WaitingParkourManager implements Listener {
     private final Map<UUID, Integer> playerCheckpoint = new HashMap<>();
     private final Map<UUID, Long> runStartMillis = new HashMap<>();
     private final Map<UUID, Long> bestPersonalMillis = new HashMap<>();
+    private final Map<UUID, Long> lastNoticeUntil = new HashMap<>();
     private long serverBestMillis = Long.MAX_VALUE;
     private String serverBestName = null;
     private final Map<UUID, Long> jumpPadCooldown = new HashMap<>();
     private final Set<UUID> celebrationFireworks = new HashSet<>();
+    private BukkitTask hudTask;
 
     public WaitingParkourManager(IsekaiJinroPlugin plugin, GameManager gameManager, ArenaBuilder arenaBuilder) {
         this.plugin = plugin;
         this.gameManager = gameManager;
         this.arenaBuilder = arenaBuilder;
+        startHudTask();
+    }
+
+    private void startHudTask() {
+        this.hudTask = new BukkitRunnable() {
+            @Override
+            public void run() {
+                if (gameManager.getCurrentState() != GameState.WAITING || runStartMillis.isEmpty()) return;
+                List<Location> cps = arenaBuilder.getWaitingParkourCheckpoints();
+                int totalCps = Math.max(0, cps.size() - 2);
+                long now = System.currentTimeMillis();
+
+                for (UUID uuid : new ArrayList<>(runStartMillis.keySet())) {
+                    Player p = Bukkit.getPlayer(uuid);
+                    if (p == null || !p.isOnline() || p.getGameMode() == GameMode.SPECTATOR) {
+                        runStartMillis.remove(uuid);
+                        playerCheckpoint.remove(uuid);
+                        lastNoticeUntil.remove(uuid);
+                        continue;
+                    }
+                    if (lastNoticeUntil.getOrDefault(uuid, 0L) > now) continue;
+
+                    Long start = runStartMillis.get(uuid);
+                    if (start == null) continue;
+                    double sec = Math.max(0.0, (now - start) / 1000.0);
+                    int cp = playerCheckpoint.getOrDefault(uuid, 0);
+                    String stageText = (cp <= 0) ? "START" : "CP " + cp + "/" + totalCps;
+                    Long best = bestPersonalMillis.get(uuid);
+                    String bestSuffix = best != null ? String.format("  |  自己ベスト: %.1f秒", best / 1000.0) : "";
+                    p.sendActionBar(Component.text(
+                            String.format("🏃 アスレ計測中  ⏱ %.1f秒  |  🚩 %s%s", sec, stageText, bestSuffix),
+                            NamedTextColor.AQUA));
+                }
+            }
+        }.runTaskTimer(plugin, 4L, 4L);
+    }
+
+    public void shutdown() {
+        if (hudTask != null) {
+            hudTask.cancel();
+            hudTask = null;
+        }
+    }
+
+    public static ItemStack createParkourRetryItem() {
+        ItemStack item = new ItemStack(Material.GOLD_NUGGET);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.displayName(Component.text("🔁 CPへ戻る / やり直し", NamedTextColor.YELLOW));
+            meta.lore(List.of(
+                    Component.text("クリック: 現在のチェックポイントへ戻る", NamedTextColor.AQUA),
+                    Component.text("スニーク+クリック: スタートからやり直し", NamedTextColor.GRAY)
+            ));
+            item.setItemMeta(meta);
+        }
+        return ItemKeyUtil.tag(item, ItemKeyUtil.PARKOUR_RETRY);
+    }
+
+    public static ItemStack createParkourExitItem() {
+        ItemStack item = new ItemStack(Material.RED_BED);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.displayName(Component.text("🚪 アスレ離脱（ロビー中央へ）", NamedTextColor.RED));
+            meta.lore(List.of(
+                    Component.text("クリック: アスレを終了して待機ロビー中央へ戻る", NamedTextColor.GRAY)
+            ));
+            item.setItemMeta(meta);
+        }
+        return ItemKeyUtil.tag(item, ItemKeyUtil.PARKOUR_EXIT);
+    }
+
+    public void giveParkourHotbarItems(Player player) {
+        if (gameManager.getCurrentState() != GameState.WAITING || player.getGameMode() == GameMode.SPECTATOR) return;
+        ensureHasHotbarItem(player, ItemKeyUtil.PARKOUR_RETRY, createParkourRetryItem(), 3);
+        ensureHasHotbarItem(player, ItemKeyUtil.PARKOUR_EXIT, createParkourExitItem(), 5);
+    }
+
+    private void ensureHasHotbarItem(Player player, String keyId, ItemStack item, int preferredSlot) {
+        for (ItemStack it : player.getInventory().getContents()) {
+            if (ItemKeyUtil.hasId(it, keyId)) return;
+        }
+        ItemStack existing = player.getInventory().getItem(preferredSlot);
+        if (existing == null || existing.getType().isAir()) {
+            player.getInventory().setItem(preferredSlot, item);
+        } else {
+            player.getInventory().addItem(item);
+        }
+    }
+
+    public void removeParkourHotbarItems(Player player) {
+        for (int i = 0; i < player.getInventory().getSize(); i++) {
+            ItemStack it = player.getInventory().getItem(i);
+            if (ItemKeyUtil.hasId(it, ItemKeyUtil.PARKOUR_RETRY) || ItemKeyUtil.hasId(it, ItemKeyUtil.PARKOUR_EXIT)) {
+                player.getInventory().setItem(i, null);
+            }
+        }
     }
 
     public void resetAll() {
         playerCheckpoint.clear();
         runStartMillis.clear();
+        lastNoticeUntil.clear();
         jumpPadCooldown.clear();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            removeParkourHotbarItems(p);
+        }
     }
 
     public void teleportToParkourStart(Player player) {
@@ -73,6 +187,7 @@ public class WaitingParkourManager implements Listener {
             player.teleport(dest);
             playerCheckpoint.put(player.getUniqueId(), 0);
             runStartMillis.put(player.getUniqueId(), System.currentTimeMillis());
+            giveParkourHotbarItems(player);
             player.playSound(dest, Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 1.3f);
             player.sendMessage(Component.text("🏃 天空アスレチック スタート！頂上のゴールを目指そう！", NamedTextColor.GREEN));
         }
@@ -83,6 +198,7 @@ public class WaitingParkourManager implements Listener {
         Integer cpIdx = playerCheckpoint.get(uuid);
         if (cpIdx != null && cpIdx >= 1) {
             teleportToParkourOrLobby(player);
+            giveParkourHotbarItems(player);
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 1.3f);
             player.sendMessage(Component.text("🏃 チェックポイント " + cpIdx + " から再開します！", NamedTextColor.GREEN));
             return;
@@ -91,8 +207,12 @@ public class WaitingParkourManager implements Listener {
     }
 
     public void cancelParkour(Player player) {
-        playerCheckpoint.remove(player.getUniqueId());
-        runStartMillis.remove(player.getUniqueId());
+        UUID uuid = player.getUniqueId();
+        playerCheckpoint.remove(uuid);
+        runStartMillis.remove(uuid);
+        lastNoticeUntil.remove(uuid);
+        removeParkourHotbarItems(player);
+        player.sendActionBar(Component.empty());
     }
 
     public void teleportToParkourOrLobby(Player player) {
@@ -148,6 +268,7 @@ public class WaitingParkourManager implements Listener {
         if (voidFall || stageDrop) {
             teleportToParkourOrLobby(player);
             player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.7f, 1.4f);
+            lastNoticeUntil.put(uuid, System.currentTimeMillis() + 1400L);
             if (curCp >= 0) {
                 player.sendActionBar(Component.text("↩ チェックポイントへ復帰しました！", NamedTextColor.YELLOW));
             } else {
@@ -174,6 +295,8 @@ public class WaitingParkourManager implements Listener {
                     if (!playerCheckpoint.containsKey(uuid) || (now - started) > 3000L) {
                         playerCheckpoint.put(uuid, 0);
                         runStartMillis.put(uuid, now);
+                        giveParkourHotbarItems(player);
+                        lastNoticeUntil.put(uuid, now + 1400L);
                         player.playSound(cp, Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 1.2f);
                         player.sendActionBar(Component.text("🏃 天空アスレチック START！頂上を目指せ！", NamedTextColor.GREEN));
                     }
@@ -181,6 +304,8 @@ public class WaitingParkourManager implements Listener {
                     if (curCp < i) {
                         playerCheckpoint.put(uuid, i);
                         runStartMillis.putIfAbsent(uuid, now);
+                        giveParkourHotbarItems(player);
+                        lastNoticeUntil.put(uuid, now + 1400L);
                         player.playSound(cp, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.3f);
                         cp.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, cp.clone().add(0, 0.8, 0), 20, 0.4, 0.4, 0.4, 0);
                         player.sendActionBar(Component.text("🚩 チェックポイント " + i + " に到達！", NamedTextColor.GOLD));
@@ -188,6 +313,8 @@ public class WaitingParkourManager implements Listener {
                 } else {
                     Long startTime = runStartMillis.remove(uuid);
                     playerCheckpoint.remove(uuid);
+                    lastNoticeUntil.remove(uuid);
+                    removeParkourHotbarItems(player);
                     if (startTime != null) {
                         long elapsed = Math.max(100L, now - startTime);
                         double sec = elapsed / 1000.0;
@@ -269,10 +396,81 @@ public class WaitingParkourManager implements Listener {
     }
 
     @EventHandler
+    public void onDrop(PlayerDropItemEvent event) {
+        ItemStack stack = event.getItemDrop().getItemStack();
+        if (ItemKeyUtil.hasId(stack, ItemKeyUtil.PARKOUR_RETRY)
+                || ItemKeyUtil.hasId(stack, ItemKeyUtil.PARKOUR_EXIT)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onContainerProtect(InventoryClickEvent event) {
+        if (event.getView().getTopInventory().getType() == InventoryType.CRAFTING) return;
+        if (isParkourControlItem(event.getCurrentItem()) || isParkourControlItem(event.getCursor())) {
+            event.setCancelled(true);
+            return;
+        }
+        if (event.getHotbarButton() >= 0 && event.getWhoClicked() instanceof Player p) {
+            if (isParkourControlItem(p.getInventory().getItem(event.getHotbarButton()))) {
+                event.setCancelled(true);
+            }
+        }
+    }
+
+    private boolean isParkourControlItem(ItemStack item) {
+        return ItemKeyUtil.hasId(item, ItemKeyUtil.PARKOUR_RETRY)
+                || ItemKeyUtil.hasId(item, ItemKeyUtil.PARKOUR_EXIT);
+    }
+
+    @EventHandler
+    public void onHotbarItemUse(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) return;
+        Action action = event.getAction();
+        if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK
+                && action != Action.LEFT_CLICK_AIR && action != Action.LEFT_CLICK_BLOCK) return;
+
+        Player player = event.getPlayer();
+        ItemStack held = player.getInventory().getItemInMainHand();
+        boolean isRetry = ItemKeyUtil.hasId(held, ItemKeyUtil.PARKOUR_RETRY);
+        boolean isExit = ItemKeyUtil.hasId(held, ItemKeyUtil.PARKOUR_EXIT);
+        if (!isRetry && !isExit) return;
+
+        event.setCancelled(true);
+        if (gameManager.getCurrentState() != GameState.WAITING) {
+            removeParkourHotbarItems(player);
+            return;
+        }
+
+        UUID uuid = player.getUniqueId();
+        if (isRetry) {
+            if (player.isSneaking() || !playerCheckpoint.containsKey(uuid)) {
+                teleportToParkourStart(player);
+            } else {
+                teleportToParkourOrLobby(player);
+                player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 1.4f);
+                lastNoticeUntil.put(uuid, System.currentTimeMillis() + 1400L);
+                player.sendActionBar(Component.text("↩ チェックポイントへ戻りました（スニークで最初から）", NamedTextColor.YELLOW));
+            }
+        } else {
+            cancelParkour(player);
+            Location waitSpawn = arenaBuilder.getWaitingLobbySpawn();
+            if (waitSpawn != null) {
+                player.setFallDistance(0f);
+                player.teleport(waitSpawn);
+            }
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 1.0f, 1.1f);
+            player.sendMessage(Component.text("🚪 天空アスレチックを離脱してロビー中央へ戻りました。", NamedTextColor.AQUA));
+        }
+    }
+
+    @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
         playerCheckpoint.remove(uuid);
         runStartMillis.remove(uuid);
+        lastNoticeUntil.remove(uuid);
         jumpPadCooldown.remove(uuid);
+        removeParkourHotbarItems(event.getPlayer());
     }
 }

@@ -45,6 +45,11 @@ public class ArtifactManager implements Listener {
         this.commManager = commManager;
     }
 
+    public void clearCooldowns() {
+        crystalCooldowns.clear();
+        guardProtectionUntil.clear();
+    }
+
     public static ItemStack createPhoenixFeather() {
         ItemStack item = new ItemStack(Material.FEATHER);
         ItemMeta meta = item.getItemMeta();
@@ -268,6 +273,7 @@ public class ArtifactManager implements Listener {
                 return;
             }
             crystalCooldowns.put(player.getUniqueId(), currentTime + 60000);
+            player.setCooldown(item.getType(), 60 * 20);
             for (Player target : Bukkit.getOnlinePlayers()) {
                 if (target.equals(player) || target.getGameMode() == GameMode.SPECTATOR) continue;
                 target.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 200, 0));

@@ -41,6 +41,10 @@ public class MagicManager implements Listener {
         this.arenaBuilder = arenaBuilder;
     }
 
+    public void clearCooldowns() {
+        cooldowns.clear();
+    }
+
     @EventHandler
     public void onMagicUse(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) return;
@@ -71,6 +75,7 @@ public class MagicManager implements Listener {
         boolean success = castMagic(player, itemName);
         if (success) {
             pCooldowns.put(itemName, currentTime + 18000);
+            player.setCooldown(event.getItem().getType(), 18 * 20);
         }
     }
 

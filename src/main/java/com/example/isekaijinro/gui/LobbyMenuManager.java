@@ -161,7 +161,7 @@ public class LobbyMenuManager implements Listener {
                         Component.text("👩‍💼 ギルド係員(北): クエスト受注・昇格・出撃台帳", NamedTextColor.YELLOW),
                         Component.text("⚔ ギルド装備屋(南西): 武器・防具・魔法・消耗品", NamedTextColor.AQUA),
                         Component.text("   (😈 魔族はスニーク+右クリックで闇市が開く！)", NamedTextColor.DARK_PURPLE),
-                        Component.text("🔮 ギルド鑑定士(南東): 未鑑定の秘宝をガチャ鑑定", NamedTextColor.LIGHT_PURPLE)
+                        Component.text("🔮 ギルド鑑定士(南東): 未鑑定の秘宝をガチャ鑑定（スニーク+右で一括鑑定）", NamedTextColor.LIGHT_PURPLE)
                 )));
 
         inv.setItem(14, makeItem(Material.BARREL, NamedTextColor.RED,

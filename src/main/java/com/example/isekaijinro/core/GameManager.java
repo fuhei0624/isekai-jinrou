@@ -174,6 +174,10 @@ public class GameManager {
         if (plugin.getMobAppearanceManager() != null) plugin.getMobAppearanceManager().cleanup();
         if (plugin.getWorldInvasionManager() != null) plugin.getWorldInvasionManager().cleanup();
         if (plugin.getDemonActionManager() != null) plugin.getDemonActionManager().resetState();
+        if (plugin.getMagicManager() != null) plugin.getMagicManager().clearCooldowns();
+        if (plugin.getArtifactManager() != null) plugin.getArtifactManager().clearCooldowns();
+        if (plugin.getLegendaryWeaponManager() != null) plugin.getLegendaryWeaponManager().clearCooldowns();
+        if (plugin.getMadmanActionManager() != null) plugin.getMadmanActionManager().clearCooldowns();
         if (plugin.getPlayerSessionListener() != null) plugin.getPlayerSessionListener().cleanup();
         if (plugin.getInvestigationLedger() != null) plugin.getInvestigationLedger().reset();
     }

@@ -47,6 +47,10 @@ public class MadmanActionManager implements Listener {
         this.arenaBuilder = arenaBuilder;
     }
 
+    public void clearCooldowns() {
+        cooldowns.clear();
+    }
+
     public static ItemStack createSmokeBomb() {
         return ItemKeyUtil.tag(createGadget(Material.FIREWORK_STAR, NAME_SMOKE, NamedTextColor.GRAY,
                 List.of("右クリックで周囲6mに濃霧＋盲目をばらまく", "盲目中の敵は魔族の目撃者にならない！ (CT: 30秒)")),
@@ -114,7 +118,7 @@ public class MadmanActionManager implements Listener {
 
         Location loc = player.getLocation();
         if (isSmoke) {
-            setCooldown(player, name, cd);
+            setCooldown(player, name, item.getType(), cd);
             loc.getWorld().spawnParticle(Particle.LARGE_SMOKE, loc.clone().add(0, 1, 0), 80, 2.5, 1.2, 2.5, 0.02);
             loc.getWorld().playSound(loc, Sound.ENTITY_CREEPER_PRIMED, 1.0f, 0.7f);
             for (Player target : loc.getWorld().getPlayers()) {
@@ -135,13 +139,13 @@ public class MadmanActionManager implements Listener {
                 player.sendMessage(Component.text("ここには偽の樽を設置できません！", NamedTextColor.RED));
                 return;
             }
-            setCooldown(player, name, cd);
+            setCooldown(player, name, item.getType(), cd);
             b.setType(Material.BARREL);
             deathManager.registerFakeBarrel(b.getLocation(), player.getName());
             player.playSound(loc, Sound.BLOCK_WOOD_PLACE, 1.0f, 0.8f);
             player.sendMessage(Component.text("🪵 偽の遺体樽を設置した！調査した者は罠にかかる。", NamedTextColor.GOLD));
         } else {
-            setCooldown(player, name, cd);
+            setCooldown(player, name, item.getType(), cd);
             loc.getWorld().spawnParticle(Particle.SOUL, loc.clone().add(0, 0.5, 0), 40, 2.0, 0.5, 2.0, 0.05);
             loc.getWorld().playSound(loc, Sound.BLOCK_COBWEB_PLACE, 1.2f, 0.7f);
             for (Player target : loc.getWorld().getPlayers()) {
@@ -170,8 +174,9 @@ public class MadmanActionManager implements Listener {
         return false;
     }
 
-    private void setCooldown(Player player, String key, long cdMillis) {
+    private void setCooldown(Player player, String key, Material mat, long cdMillis) {
         cooldowns.computeIfAbsent(player.getUniqueId(), k -> new HashMap<>())
                 .put(key, System.currentTimeMillis() + cdMillis);
+        player.setCooldown(mat, (int) (cdMillis / 50L));
     }
 }

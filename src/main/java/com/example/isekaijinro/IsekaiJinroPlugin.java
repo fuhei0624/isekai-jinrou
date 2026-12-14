@@ -66,6 +66,10 @@ public class IsekaiJinroPlugin extends JavaPlugin {
     private LobbyMenuManager lobbyMenuManager;
     private OpMenuManager opMenuManager;
     private WaitingParkourManager waitingParkourManager;
+    private MagicManager magicManager;
+    private ArtifactManager artifactManager;
+    private LegendaryWeaponManager legendaryWeaponManager;
+    private MadmanActionManager madmanActionManager;
 
     @Override
     public void onEnable() {
@@ -92,6 +96,10 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         lobbyMenuManager        = new LobbyMenuManager(this, gameManager, playerManager);
         opMenuManager           = new OpMenuManager(this, gameManager, playerManager);
         waitingParkourManager   = new WaitingParkourManager(this, gameManager, arenaBuilder);
+        magicManager            = new MagicManager(this, arenaBuilder);
+        artifactManager         = new ArtifactManager(this, playerManager, communicationManager);
+        legendaryWeaponManager  = new LegendaryWeaponManager(this, arenaBuilder);
+        madmanActionManager     = new MadmanActionManager(gameManager, deathManager, arenaBuilder);
 
         new ScoreboardManager(this, playerManager);
 
@@ -114,10 +122,10 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         pm.registerEvents(mobAppearanceManager, this);
         pm.registerEvents(demonActionManager, this);
         pm.registerEvents(darkMarketManager, this);
-        pm.registerEvents(new MagicManager(this, arenaBuilder), this);
-        pm.registerEvents(new ArtifactManager(this, playerManager, communicationManager), this);
-        pm.registerEvents(new LegendaryWeaponManager(this, arenaBuilder), this);
-        pm.registerEvents(new MadmanActionManager(gameManager, deathManager, arenaBuilder), this);
+        pm.registerEvents(magicManager, this);
+        pm.registerEvents(artifactManager, this);
+        pm.registerEvents(legendaryWeaponManager, this);
+        pm.registerEvents(madmanActionManager, this);
         pm.registerEvents(new ShopManager(playerManager, gameManager), this);
         pm.registerEvents(new GuildReceptionManager(this), this);
         pm.registerEvents(new GuildAppraiserManager(playerManager, gameManager), this);
@@ -145,7 +153,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
             lobbyMenuManager.giveLobbyItems(p);
         }
 
-        getLogger().info("異世界冒険者×人狼 v2.5.3 プラグインが有効になりました！");
+        getLogger().info("異世界冒険者×人狼 v2.5.4 プラグインが有効になりました！");
     }
 
     @Override
@@ -157,6 +165,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         if (mobAppearanceManager != null) mobAppearanceManager.cleanup();
         if (worldInvasionManager != null) worldInvasionManager.cleanup();
         if (playerSessionListener != null) playerSessionListener.cleanup();
+        if (waitingParkourManager != null) waitingParkourManager.shutdown();
         if (investigationLedger != null) investigationLedger.shutdown();
         getLogger().info("異世界冒険者×人狼 プラグインが無効になりました。");
     }
@@ -206,6 +215,10 @@ public class IsekaiJinroPlugin extends JavaPlugin {
     public LobbyMenuManager getLobbyMenuManager()           { return lobbyMenuManager; }
     public OpMenuManager getOpMenuManager()                 { return opMenuManager; }
     public WaitingParkourManager getWaitingParkourManager() { return waitingParkourManager; }
+    public MagicManager getMagicManager()                   { return magicManager; }
+    public ArtifactManager getArtifactManager()             { return artifactManager; }
+    public LegendaryWeaponManager getLegendaryWeaponManager() { return legendaryWeaponManager; }
+    public MadmanActionManager getMadmanActionManager()     { return madmanActionManager; }
 
     private boolean onAnyCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {

@@ -152,6 +152,7 @@ public class CommunicationManager implements Listener {
             return false;
         }
         signalCooldowns.put(player.getUniqueId(), now + 3000L);
+        player.setCooldown(Material.RECOVERY_COMPASS, 60);
         return true;
     }
 
@@ -492,5 +493,7 @@ public class CommunicationManager implements Listener {
         activeDisplays.clear();
         shareTokens.clear();
         pendingTargetMode.clear();
+        signalCooldowns.clear();
+        targetSelectorPages.clear();
     }
 }

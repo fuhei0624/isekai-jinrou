@@ -56,6 +56,11 @@ public class LegendaryWeaponManager implements Listener {
         this.arenaBuilder = arenaBuilder;
     }
 
+    public void clearCooldowns() {
+        cooldowns.clear();
+        daggerEmpoweredUntil.clear();
+    }
+
     public static ItemStack createHeavyMace() {
         ItemStack item = new ItemStack(Material.MACE);
         ItemMeta meta = item.getItemMeta();
@@ -204,7 +209,7 @@ public class LegendaryWeaponManager implements Listener {
         return false;
     }
 
-    private boolean onCooldown(Player player, String key, long cdMillis) {
+    private boolean onCooldown(Player player, String key, long cdMillis, Material visualMat) {
         long now = System.currentTimeMillis();
         cooldowns.putIfAbsent(player.getUniqueId(), new HashMap<>());
         Map<String, Long> pcd = cooldowns.get(player.getUniqueId());
@@ -214,6 +219,9 @@ public class LegendaryWeaponManager implements Listener {
             return true;
         }
         pcd.put(key, now + cdMillis);
+        if (visualMat != null) {
+            player.setCooldown(visualMat, (int) (cdMillis / 50L));
+        }
         return false;
     }
 
@@ -229,7 +237,7 @@ public class LegendaryWeaponManager implements Listener {
 
         // メイス：跳躍＋着地地鳴らし
         if (isWeapon(item, ItemKeyUtil.LEGENDARY_MACE, NAME_MACE)) {
-            if (onCooldown(player, "mace_jump", 8000)) return;
+            if (onCooldown(player, "mace_jump", 8000, item.getType())) return;
             Vector dir = player.getLocation().getDirection().normalize();
             player.setVelocity(new Vector(dir.getX() * 0.6, 1.3, dir.getZ() * 0.6));
             player.playSound(player.getLocation(), Sound.ENTITY_BREEZE_JUMP, 1.0f, 1.0f);
@@ -270,7 +278,7 @@ public class LegendaryWeaponManager implements Listener {
         // 星屑の杖：貫通ビーム＋味方回復
         if (isWeapon(item, ItemKeyUtil.LEGENDARY_STAFF, NAME_STAFF)) {
             event.setCancelled(true);
-            if (onCooldown(player, "star_staff", 7000)) return;
+            if (onCooldown(player, "star_staff", 7000, item.getType())) return;
             Location eye = player.getEyeLocation();
             Vector dir = eye.getDirection().normalize();
             player.playSound(eye, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1.2f, 1.5f);
@@ -302,7 +310,7 @@ public class LegendaryWeaponManager implements Listener {
 
         // イージスの盾：防御バフ＋周囲ノックバック
         if (isWeapon(item, ItemKeyUtil.LEGENDARY_SHIELD, NAME_SHIELD)) {
-            if (onCooldown(player, "aegis_shield", 12000)) return;
+            if (onCooldown(player, "aegis_shield", 12000, null)) return;
             player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 120, 1));
             player.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 120, 1));
             player.playSound(player.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1.2f, 0.7f);
@@ -322,7 +330,7 @@ public class LegendaryWeaponManager implements Listener {
 
         // 影歩きの短剣：高速ダッシュ＋次撃強化
         if (isWeapon(item, ItemKeyUtil.LEGENDARY_DAGGER, NAME_DAGGER)) {
-            if (onCooldown(player, "shadow_dagger", 10000)) return;
+            if (onCooldown(player, "shadow_dagger", 10000, item.getType())) return;
             Vector dash = player.getLocation().getDirection().normalize().multiply(1.5).setY(0.25);
             player.setVelocity(dash);
             player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 80, 1));

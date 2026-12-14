@@ -9,6 +9,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -17,6 +18,7 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -36,6 +38,7 @@ public class QuestBoardGUI implements Listener {
     private final IsekaiJinroPlugin plugin;
     private final GameManager gameManager;
     private final QuestManager questManager;
+    private final NamespacedKey questIdKey;
 
     public static final String GUI_TITLE = "📜 ギルドクエスト掲示板";
     private final List<QuestRegistry.QuestData> currentBoardQuests = new ArrayList<>();
@@ -51,6 +54,7 @@ public class QuestBoardGUI implements Listener {
         this.plugin = plugin;
         this.gameManager = gameManager;
         this.questManager = questManager;
+        this.questIdKey = new NamespacedKey(plugin, "board_quest_id");
         refreshBoardQuests("E", false);
     }
 
@@ -259,8 +263,9 @@ public class QuestBoardGUI implements Listener {
         ItemStack item = new ItemStack(icon);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            meta.displayName(Component.text("[" + q.id + "] " + q.title, q.nightOnly ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.GOLD));
+            meta.displayName(Component.text(q.title, q.nightOnly ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.GOLD));
             meta.lore(lore);
+            meta.getPersistentDataContainer().set(questIdKey, PersistentDataType.INTEGER, q.id);
             item.setItemMeta(meta);
         }
         return item;
@@ -338,17 +343,13 @@ public class QuestBoardGUI implements Listener {
             return;
         }
 
-        if (!name.startsWith("[")) return;
-        int closeIdx = name.indexOf(']');
-        if (closeIdx <= 1) return;
-        try {
-            int qId = Integer.parseInt(name.substring(1, closeIdx));
-            QuestRegistry.QuestData qData = QuestRegistry.getQuestById(qId);
-            if (qData == null) return;
-            player.closeInventory();
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 1f, 1.2f);
-            questManager.joinOrStartFromBoard(player, qData);
-        } catch (NumberFormatException ignored) {}
+        Integer qId = clicked.getItemMeta().getPersistentDataContainer().get(questIdKey, PersistentDataType.INTEGER);
+        if (qId == null) return;
+        QuestRegistry.QuestData qData = QuestRegistry.getQuestById(qId);
+        if (qData == null) return;
+        player.closeInventory();
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 1f, 1.2f);
+        questManager.joinOrStartFromBoard(player, qData);
     }
 
     private void handleRankUpClick(Player player) {

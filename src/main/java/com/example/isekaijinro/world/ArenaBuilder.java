@@ -977,7 +977,7 @@ public class ArenaBuilder {
                 "§e§l⚔ ギルド装備屋\n§f武器・防具・魔法・偵察アイテム\n§5(魔族はスニーク+右クリックで闇市)");
 
         spawnHologram(new Location(w, cx + 12.0, baseY + 3.45, cz + 12.5),
-                "§d§l🔮 ギルド鑑定士\n§f未鑑定の秘宝を右手に持って右クリックで鑑定！");
+                "§d§l🔮 ギルド鑑定士\n§f秘宝を右クリック鑑定 / スニーク+右クリックで一括鑑定！");
     }
 
     private void buildMarketStall(World w, int sx, int baseY, int sz, Material woolA, Material woolB) {

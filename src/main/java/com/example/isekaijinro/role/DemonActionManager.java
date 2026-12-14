@@ -133,6 +133,7 @@ public class DemonActionManager implements Listener {
 
         long cdMillis = (gameManager.getCurrentState() == GameState.DAY) ? 60_000L : 35_000L;
         cooldowns.put(attacker.getUniqueId(), now + cdMillis);
+        attacker.setCooldown(item.getType(), (int) (cdMillis / 50L));
 
         // 周囲7.5ブロックの目撃者判定（盲目・暗闇中のプレイヤーは目撃者にならない）
         int witnesses = 0;
