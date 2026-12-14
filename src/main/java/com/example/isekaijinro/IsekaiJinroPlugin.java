@@ -153,7 +153,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
             lobbyMenuManager.giveLobbyItems(p);
         }
 
-        getLogger().info("異世界冒険者×人狼 v2.5.4 プラグインが有効になりました！");
+        getLogger().info("異世界冒険者×人狼 v2.6.0 プラグインが有効になりました！");
     }
 
     @Override

@@ -20,3 +20,8 @@ build.log
 # Server keys (絶対にコミットしない)
 *.key
 *.ppk
+
+# Trailer build/cache
+trailer/node_modules/
+trailer/out/
+trailer/public/audio/*.wav
