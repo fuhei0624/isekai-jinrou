@@ -48,6 +48,7 @@ public class DemonLordRaidManager implements Listener {
     private BukkitTask raidLoopTask;
     private double maxBossHp = 400.0;
     private boolean raidActive = false;
+    private Location activePlayerSpawn;
 
     public DemonLordRaidManager(IsekaiJinroPlugin plugin, GameManager gameManager,
                                 PlayerManager playerManager, ArenaBuilder arenaBuilder) {
@@ -66,50 +67,93 @@ public class DemonLordRaidManager implements Listener {
         raidActive = true;
         gameManager.setCurrentState(GameState.RAID);
         gameManager.getTimeManager().stopTimerSilent();
-        if (plugin.getQuestManager() != null) {
-            plugin.getQuestManager().resetAllQuests();
-        }
+        gameManager.removeGuildGaugeBar();
 
-        Location playerSpawn = arenaBuilder.getArenaPlayerSpawn(ArenaType.DEMON_LORD_THRONE);
-        List<Location> targets = arenaBuilder.getArenaTargetSpawns(ArenaType.DEMON_LORD_THRONE);
-
-        // アリーナ未設定時はオンライン先頭プレイヤー周囲を使用
-        if (playerSpawn == null || targets.isEmpty()) {
-            Player fallback = Bukkit.getOnlinePlayers().stream().findFirst().orElse(null);
-            if (fallback == null) {
-                cleanup();
-                return;
+        try {
+            if (plugin.getQuestManager() != null) {
+                plugin.getQuestManager().resetAllQuests();
             }
-            playerSpawn = fallback.getLocation().clone();
-            targets = List.of(
-                    playerSpawn.clone().add(0, 0, -12),
-                    playerSpawn.clone().add(-8, 1, -8),
-                    playerSpawn.clone().add(8, 1, -8),
-                    playerSpawn.clone().add(-8, 1, 8),
-                    playerSpawn.clone().add(8, 1, 8)
-            );
-        }
 
-        // 夜空演出
-        for (World w : Bukkit.getWorlds()) w.setTime(18000);
+            Location playerSpawn = arenaBuilder.getArenaPlayerSpawn(ArenaType.DEMON_LORD_THRONE);
+            List<Location> targets = arenaBuilder.getArenaTargetSpawns(ArenaType.DEMON_LORD_THRONE);
 
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            p.teleport(playerSpawn);
-            p.showTitle(Title.title(
-                    Component.text("⚔ 最終決戦：魔王降臨 ⚔", NamedTextColor.DARK_RED),
-                    Component.text("魔王を討伐すれば冒険者勝利！魔族の背後襲撃に警戒せよ！", NamedTextColor.GOLD),
-                    Title.Times.times(Duration.ofMillis(400), Duration.ofSeconds(4), Duration.ofMillis(600))
-            ));
-            p.playSound(p.getLocation(), Sound.ENTITY_WITHER_SPAWN, 1.0f, 0.7f);
-            PlayerData pd = playerManager.getPlayerData(p.getUniqueId());
-            if (pd != null && pd.getRole() == Role.DEMON) {
-                p.sendMessage(Component.text("😈 【魔族ヒント】 魔王と配下はあなたを狙いません。冒険者がボスに夢中な隙に暗殺せよ！", NamedTextColor.DARK_PURPLE));
+            // アリーナ未設定時はオンライン先頭プレイヤー周囲を使用
+            if (playerSpawn == null || targets.isEmpty()) {
+                Player fallback = Bukkit.getOnlinePlayers().stream().findFirst().orElse(null);
+                if (fallback == null) {
+                    cleanup();
+                    gameManager.setCurrentState(GameState.DAY);
+                    return;
+                }
+                playerSpawn = fallback.getLocation().clone();
+                targets = List.of(
+                        playerSpawn.clone().add(0, 0, -12),
+                        playerSpawn.clone().add(-8, 1, -8),
+                        playerSpawn.clone().add(8, 1, -8),
+                        playerSpawn.clone().add(-8, 1, 8),
+                        playerSpawn.clone().add(8, 1, 8)
+                );
+            }
+
+            this.activePlayerSpawn = playerSpawn.clone();
+            playerSpawn.getChunk().load();
+            targets.get(0).getChunk().load();
+
+            // 夜空演出 (Overworldのみ時刻設定: Nether/Endは時計なしのため除外)
+            for (World w : Bukkit.getWorlds()) {
+                if (w.getEnvironment() == World.Environment.NORMAL) {
+                    try {
+                        w.setTime(18000);
+                    } catch (IllegalArgumentException ignored) {}
+                }
+            }
+
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                p.teleport(playerSpawn);
+                p.showTitle(Title.title(
+                        Component.text("⚔ 最終決戦：魔王降臨 ⚔", NamedTextColor.DARK_RED),
+                        Component.text("魔王を討伐すれば冒険者勝利！魔族の背後襲撃に警戒せよ！", NamedTextColor.GOLD),
+                        Title.Times.times(Duration.ofMillis(400), Duration.ofSeconds(4), Duration.ofMillis(600))
+                ));
+                p.playSound(p.getLocation(), Sound.ENTITY_WITHER_SPAWN, 1.0f, 0.7f);
+                p.sendMessage(Component.text("💡 決戦場へ再移動したい場合は「合図コンパス」または「ギルド係員」からいつでもワープできます！", NamedTextColor.YELLOW));
+                PlayerData pd = playerManager.getPlayerData(p.getUniqueId());
+                if (pd != null && pd.getRole() == Role.DEMON) {
+                    p.sendMessage(Component.text("😈 【魔族ヒント】 魔王と配下はあなたを狙いません。冒険者がボスに夢中な隙に暗殺せよ！", NamedTextColor.DARK_PURPLE));
+                }
+            }
+
+            final Location bossLoc = targets.get(0);
+            final List<Location> crystalLocs = targets.size() > 1 ? new ArrayList<>(targets.subList(1, targets.size())) : List.of();
+            startRaidCountdown(bossLoc, crystalLocs);
+        } catch (Exception e) {
+            plugin.getLogger().severe("魔王レイドの開始処理でエラーが発生しました: " + e.getMessage());
+            e.printStackTrace();
+            cleanup();
+            if (gameManager.getCurrentState() == GameState.RAID) {
+                gameManager.setCurrentState(GameState.DAY);
             }
         }
+    }
 
-        final Location bossLoc = targets.get(0);
-        final List<Location> crystalLocs = targets.size() > 1 ? targets.subList(1, targets.size()) : List.of();
-        startRaidCountdown(bossLoc, crystalLocs);
+    public boolean teleportToRaid(Player player) {
+        if (!raidActive && gameManager.getCurrentState() != GameState.RAID) {
+            player.sendMessage(Component.text("現在は魔王レイド決戦中ではありません。", NamedTextColor.GRAY));
+            return false;
+        }
+        Location dest = activePlayerSpawn != null ? activePlayerSpawn : arenaBuilder.getArenaPlayerSpawn(ArenaType.DEMON_LORD_THRONE);
+        if (dest == null || dest.getWorld() == null) {
+            player.sendMessage(Component.text("魔王の玉座の座標が未設定です。OPメニューからワールド構築を実行してください。", NamedTextColor.RED));
+            return false;
+        }
+        dest.getChunk().load();
+        player.teleport(dest);
+        player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, 0.9f);
+        player.sendMessage(Component.text("⚔ 魔王レイド決戦場（魔王の玉座）へワープしました！", NamedTextColor.DARK_RED));
+        if (bossBar != null && !bossBar.getPlayers().contains(player)) {
+            bossBar.addPlayer(player);
+        }
+        return true;
     }
 
     private BukkitTask countdownTask;
@@ -403,6 +447,7 @@ public class DemonLordRaidManager implements Listener {
 
     public void cleanup() {
         raidActive = false;
+        activePlayerSpawn = null;
         if (countdownTask != null) {
             countdownTask.cancel();
             countdownTask = null;

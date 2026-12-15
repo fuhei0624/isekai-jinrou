@@ -233,6 +233,13 @@ public class CommunicationManager implements Listener {
         inv.setItem(10, makeGuiItem(Material.WITHER_SKELETON_SKULL, NamedTextColor.RED, "😈 [誰か] が怪しい / 魔族！", "プレイヤーを選んで警戒通知"));
         inv.setItem(11, makeGuiItem(Material.EMERALD, NamedTextColor.GREEN, "✨ [誰か] は白（冒険者）！", "プレイヤーを選んで白確を共有"));
         inv.setItem(12, makeGuiItem(Material.COMPASS, NamedTextColor.AQUA, "🤝 [誰か] と一緒にいた", "プレイヤーを選んでアリバイ共有"));
+        boolean raidActive = plugin.getGameManager().getCurrentState() == com.example.isekaijinro.core.GameState.RAID
+                || (plugin.getDemonLordRaidManager() != null && plugin.getDemonLordRaidManager().isRaidActive());
+        inv.setItem(13, makeGuiItem(
+                raidActive ? Material.NETHER_STAR : Material.GRAY_DYE,
+                raidActive ? NamedTextColor.DARK_RED : NamedTextColor.GRAY,
+                "⚔ 魔王レイド決戦場へワープ",
+                raidActive ? "魔王降臨中！クリックで決戦場（魔王の玉座）へ即移動！" : "ギルド討伐ゲージ100%で自動開幕（現在待機中）"));
         inv.setItem(14, makeGuiItem(Material.WRITABLE_BOOK, NamedTextColor.AQUA, "📖 ギルド出撃台帳を見る", "誰がどのクエストへ行ったかのアリバイ履歴を確認"));
         inv.setItem(15, makeGuiItem(Material.ENDER_PEARL, NamedTextColor.AQUA, "🏠 ギルド広場へ帰還する", "現在地から安全地帯のギルド広場へ帰還"));
         boolean invasionActive = plugin.getWorldInvasionManager() != null && plugin.getWorldInvasionManager().isActive();
@@ -349,6 +356,13 @@ public class CommunicationManager implements Listener {
                 player.closeInventory();
                 if (plugin.getRoomManager() != null) {
                     plugin.getRoomManager().teleportToLobby(player, false);
+                }
+                return;
+            }
+            if (itemName.contains("魔王レイド決戦場")) {
+                player.closeInventory();
+                if (plugin.getDemonLordRaidManager() != null) {
+                    plugin.getDemonLordRaidManager().teleportToRaid(player);
                 }
                 return;
             }

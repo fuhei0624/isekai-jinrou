@@ -210,7 +210,7 @@ public class GameManager {
         }
     }
 
-    private void removeGuildGaugeBar() {
+    public void removeGuildGaugeBar() {
         if (guildGaugeBar != null) {
             guildGaugeBar.removeAll();
             guildGaugeBar.setVisible(false);

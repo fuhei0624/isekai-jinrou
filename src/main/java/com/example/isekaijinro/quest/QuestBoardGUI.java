@@ -112,17 +112,37 @@ public class QuestBoardGUI implements Listener {
         playerPage.put(player.getUniqueId(), safePage);
 
         Inventory inv = Bukkit.createInventory(null, 54, Component.text(GUI_TITLE));
-        int start = safePage * perPage;
-        int end = Math.min(start + perPage, currentBoardQuests.size());
+        boolean isRaid = gameManager.getCurrentState() == GameState.RAID;
 
-        for (int i = start; i < end; i++) {
-            QuestRegistry.QuestData q = currentBoardQuests.get(i);
-            inv.setItem(BOARD_SLOTS[i - start], createQuestIcon(q));
-        }
+        if (isRaid) {
+            ItemStack frame = createNavButton(Material.RED_STAINED_GLASS_PANE, NamedTextColor.DARK_RED, " ", "魔王レイド決戦中");
+            for (int slot : new int[]{12, 13, 14, 21, 23, 30, 31, 32}) {
+                inv.setItem(slot, frame);
+            }
+            ItemStack raidBtn = new ItemStack(Material.NETHER_STAR);
+            ItemMeta rm = raidBtn.getItemMeta();
+            if (rm != null) {
+                rm.displayName(Component.text("⚔ 魔王レイド決戦場へワープ！", NamedTextColor.DARK_RED));
+                rm.lore(List.of(
+                        Component.text("ギルド討伐ゲージが100%に到達し、魔王が降臨しました！", NamedTextColor.GOLD),
+                        Component.text("クリックで魔王の玉座（最終決戦場）へ即移動します", NamedTextColor.YELLOW)
+                ));
+                raidBtn.setItemMeta(rm);
+            }
+            inv.setItem(22, raidBtn);
+        } else {
+            int start = safePage * perPage;
+            int end = Math.min(start + perPage, currentBoardQuests.size());
 
-        if (safePage > 0) {
-            inv.setItem(45, createNavButton(Material.ARROW, NamedTextColor.YELLOW, "◀ 前のページ",
-                    "ページ " + safePage + " へ戻る"));
+            for (int i = start; i < end; i++) {
+                QuestRegistry.QuestData q = currentBoardQuests.get(i);
+                inv.setItem(BOARD_SLOTS[i - start], createQuestIcon(q));
+            }
+
+            if (safePage > 0) {
+                inv.setItem(45, createNavButton(Material.ARROW, NamedTextColor.YELLOW, "◀ 前のページ",
+                        "ページ " + safePage + " へ戻る"));
+            }
         }
 
         inv.setItem(47, createRankUpButton(player));
@@ -143,17 +163,23 @@ public class QuestBoardGUI implements Listener {
         ItemMeta im = info.getItemMeta();
         if (im != null) {
             im.displayName(Component.text("💡 遊び方ガイド", NamedTextColor.GREEN));
+            String phaseText = switch (gameManager.getCurrentState()) {
+                case NIGHT -> "🌙 夜(夜クエ解放)";
+                case RAID -> "⚔ 魔王レイド決戦中！";
+                case WAITING -> "⏳ 待機中";
+                default -> "☀ 昼";
+            };
             im.lore(List.of(
                     Component.text("クエストクリックで4秒後に出発！(同時受注は1つまで)", NamedTextColor.WHITE),
                     Component.text("定員に空きがあれば途中乱入も可能", NamedTextColor.YELLOW),
-                    Component.text("現在フェーズ: " + (gameManager.getCurrentState() == GameState.NIGHT ? "🌙 夜(夜クエ解放)" : "☀ 昼")
+                    Component.text("現在フェーズ: " + phaseText
                             + "  |  表示: " + (safePage + 1) + "/" + (maxPage + 1) + "頁", NamedTextColor.GRAY)
             ));
             info.setItemMeta(im);
         }
         inv.setItem(51, info);
 
-        if (safePage < maxPage) {
+        if (!isRaid && safePage < maxPage) {
             inv.setItem(53, createNavButton(Material.ARROW, NamedTextColor.YELLOW, "次のページ ▶",
                     "ページ " + (safePage + 2) + " を見る"));
         }
@@ -331,6 +357,14 @@ public class QuestBoardGUI implements Listener {
 
         if (name.contains("冒険者ランク昇格")) {
             handleRankUpClick(player);
+            return;
+        }
+
+        if (name.contains("魔王レイド決戦場")) {
+            player.closeInventory();
+            if (plugin.getDemonLordRaidManager() != null) {
+                plugin.getDemonLordRaidManager().teleportToRaid(player);
+            }
             return;
         }
 
