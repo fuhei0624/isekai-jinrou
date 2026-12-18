@@ -58,31 +58,67 @@ public class QuestBoardGUI implements Listener {
         refreshBoardQuests("E", false);
     }
 
+    private int getActivePlayerCount() {
+        var pm = plugin.getPlayerManager();
+        if (pm == null) {
+            return Math.max(1, Bukkit.getOnlinePlayers().size());
+        }
+        GameState state = gameManager != null ? gameManager.getCurrentState() : GameState.WAITING;
+        if (state == GameState.DAY || state == GameState.NIGHT) {
+            int alive = 0;
+            for (PlayerData d : pm.getParticipatingPlayers()) {
+                if (d.isAlive()) alive++;
+            }
+            if (alive > 0) return alive;
+        }
+        return Math.max(1, pm.countEligiblePlayers());
+    }
+
     public void refreshBoardQuests(String dailyRank, boolean isNight) {
         currentBoardQuests.clear();
+        int players = getActivePlayerCount();
+        int baseDayLimit = Math.max(4, Math.min(16, 3 + (int) Math.ceil(players / 2.0)));
+        int dayLimit = baseDayLimit;
+
+        if (isNight) {
+            List<QuestRegistry.QuestData> nightPool = new ArrayList<>(QuestRegistry.getNightQuests());
+            Collections.shuffle(nightPool);
+            int nightLimit = Math.max(2, Math.min(nightPool.size(), 1 + (int) Math.ceil(players / 4.0)));
+            List<QuestRegistry.QuestData> pickedNight = new ArrayList<>(nightPool.subList(0, nightLimit));
+            pickedNight.sort(Comparator.comparingInt((QuestRegistry.QuestData q) -> rankOrder(q.rank)).thenComparingInt(q -> q.id));
+            currentBoardQuests.addAll(pickedNight);
+            dayLimit = Math.max(3, baseDayLimit - (nightLimit / 2));
+        }
+
         List<QuestRegistry.QuestData> dayPool = new ArrayList<>(QuestRegistry.getDayQuestsForRank(dailyRank));
         Collections.shuffle(dayPool);
 
-        // ギミック種類が偏らないよう、まずは異なるQuestTypeを優先して1つずつ選出
         List<QuestRegistry.QuestData> pickedDay = new ArrayList<>();
         Set<QuestType> seenTypes = new HashSet<>();
+
+        // 初心者・E級転落者向けにE/D級クエストを最低1枠確保
         for (QuestRegistry.QuestData q : dayPool) {
-            if (pickedDay.size() >= 18) break;
-            if (seenTypes.add(q.type)) {
+            if ("E".equals(q.rank) || "D".equals(q.rank)) {
+                pickedDay.add(q);
+                seenTypes.add(q.type);
+                break;
+            }
+        }
+
+        // ギミック種類が偏らないよう、異なるQuestTypeを優先してランダム選出
+        for (QuestRegistry.QuestData q : dayPool) {
+            if (pickedDay.size() >= dayLimit) break;
+            if (!pickedDay.contains(q) && seenTypes.add(q.type)) {
                 pickedDay.add(q);
             }
         }
         for (QuestRegistry.QuestData q : dayPool) {
-            if (pickedDay.size() >= 18) break;
+            if (pickedDay.size() >= dayLimit) break;
             if (!pickedDay.contains(q)) {
                 pickedDay.add(q);
             }
         }
         pickedDay.sort(Comparator.comparingInt((QuestRegistry.QuestData q) -> rankOrder(q.rank)).thenComparingInt(q -> q.id));
-
-        if (isNight) {
-            currentBoardQuests.addAll(QuestRegistry.getNightQuests());
-        }
         currentBoardQuests.addAll(pickedDay);
     }
 
@@ -172,6 +208,7 @@ public class QuestBoardGUI implements Listener {
             im.lore(List.of(
                     Component.text("クエストクリックで4秒後に出発！(同時受注は1つまで)", NamedTextColor.WHITE),
                     Component.text("定員に空きがあれば途中乱入も可能", NamedTextColor.YELLOW),
+                    Component.text("掲示中: " + currentBoardQuests.size() + "件（人数に合わせて自動調整・昼夜でランダム入替）", NamedTextColor.AQUA),
                     Component.text("現在フェーズ: " + phaseText
                             + "  |  表示: " + (safePage + 1) + "/" + (maxPage + 1) + "頁", NamedTextColor.GRAY)
             ));
