@@ -38,9 +38,11 @@ public class GameManager {
     private int nightDurationMinutes = 2;
     private int currentDay = 1;
 
-    // 開始45秒間の暗殺/PvP保護
+    // 開始45秒間の暗殺/PvP保護 ＆ 昼開始20秒間の話し合いタイム（クエスト受注ロック）
     private long gameStartMillis = 0L;
     private static final long START_PROTECTION_MS = 45_000L;
+    private long dayDiscussionUntilMillis = 0L;
+    private static final long DAY_DISCUSSION_MS = 20_000L;
 
     // ギルド討伐ゲージ（内部精度 10000 = 100.00%、A級到達後も推理・装備強化の余裕を残して100%になる設計）
     public static final int GAUGE_INTERNAL_TARGET = 10_000;
@@ -170,6 +172,7 @@ public class GameManager {
     }
 
     private void cleanupActiveSystems() {
+        clearDayDiscussionTime();
         removeGuildGaugeBar();
         if (plugin.getQuestManager() != null) plugin.getQuestManager().resetAllQuests();
         if (plugin.getDemonLordRaidManager() != null) plugin.getDemonLordRaidManager().cleanup();
@@ -212,6 +215,26 @@ public class GameManager {
         if (guildGaugeBar != null && !guildGaugeBar.getPlayers().contains(player)) {
             guildGaugeBar.addPlayer(player);
         }
+    }
+
+    public void startDayDiscussionTime() {
+        this.dayDiscussionUntilMillis = System.currentTimeMillis() + DAY_DISCUSSION_MS;
+    }
+
+    public void clearDayDiscussionTime() {
+        this.dayDiscussionUntilMillis = 0L;
+    }
+
+    public boolean isDayDiscussionActive() {
+        if (currentState != GameState.DAY) return false;
+        return System.currentTimeMillis() < dayDiscussionUntilMillis;
+    }
+
+    public long getRemainingDayDiscussionSeconds() {
+        if (currentState != GameState.DAY) return 0L;
+        long diff = dayDiscussionUntilMillis - System.currentTimeMillis();
+        if (diff <= 0L) return 0L;
+        return (diff + 999L) / 1000L;
     }
 
     public boolean isStartProtectionActive() {

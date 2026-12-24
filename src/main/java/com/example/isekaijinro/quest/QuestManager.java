@@ -158,6 +158,12 @@ public class QuestManager implements Listener {
                 player.sendMessage(Component.text("👁 観戦中はクエストを受注できません。", NamedTextColor.GRAY));
                 return;
             }
+            if (gameManager.isDayDiscussionActive()) {
+                long left = gameManager.getRemainingDayDiscussionSeconds();
+                player.sendMessage(Component.text("💬 朝の話し合いタイム中です！（クエスト解禁まであと " + left + "秒）", NamedTextColor.AQUA));
+                player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
+                return;
+            }
             if (isQuestCompletedToday(qData.id)) {
                 player.sendMessage(Component.text("✅ 「" + qData.title + "」は本日クリア済みです！（次の日にクエストが更新されます）", NamedTextColor.GRAY));
                 player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);

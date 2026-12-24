@@ -91,19 +91,22 @@ public class TimeManager {
 
         plugin.getQuestManager().refreshAllQuests(gameManager.getCurrentDay(), gameManager.getDailyRank(), false);
         gameManager.syncDemonMaxHealth(false);
+        gameManager.startDayDiscussionTime();
 
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (p.getGameMode() == GameMode.SPECTATOR) continue;
             p.showTitle(Title.title(
                     Component.text("☀ 第" + gameManager.getCurrentDay() + "日 昼 ☀", NamedTextColor.GOLD),
-                    Component.text("推奨ランク: " + gameManager.getDailyRank() + "級 / 掲示板が更新された！", NamedTextColor.YELLOW),
+                    Component.text("💬 最初の20秒は話し合いタイム！（終了後クエスト解禁）", NamedTextColor.YELLOW),
                     Title.Times.times(Duration.ofMillis(400), Duration.ofSeconds(3), Duration.ofMillis(600))));
+            p.sendMessage(Component.text("💬 【朝の話し合いタイム】 最初の20秒間はクエストを受注できません。情報共有や推理をしよう！", NamedTextColor.AQUA));
             p.playSound(p.getLocation(), Sound.BLOCK_BELL_USE, 1.0f, 1.2f);
             p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.5f);
             p.getWorld().spawnParticle(Particle.END_ROD, p.getLocation().add(0, 1, 0), 25, 0.5, 1, 0.5, 0.05);
         }
 
         stopTimerSilent();
+        final boolean[] discussionAnnouncedEnd = {false};
         currentTimer = new BukkitRunnable() {
             @Override
             public void run() {
@@ -116,9 +119,19 @@ public class TimeManager {
                     cancel();
                     return;
                 }
+                long discLeft = gameManager.getRemainingDayDiscussionSeconds();
+                if (discLeft <= 0 && !discussionAnnouncedEnd[0]) {
+                    discussionAnnouncedEnd[0] = true;
+                    for (Player p : Bukkit.getOnlinePlayers()) {
+                        p.sendMessage(Component.text("⚔ 朝の話し合いタイム終了！クエスト受注が解禁されました！", NamedTextColor.GREEN));
+                        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.9f, 1.3f);
+                    }
+                }
                 String timeString = String.format("%02d:%02d", remainingSeconds / 60, remainingSeconds % 60);
                 for (Player p : Bukkit.getOnlinePlayers()) {
-                    if (remainingSeconds <= 5) {
+                    if (discLeft > 0) {
+                        p.sendActionBar(Component.text("💬 朝の話し合いタイム！ クエスト解禁まであと " + discLeft + "秒", NamedTextColor.AQUA));
+                    } else if (remainingSeconds <= 5) {
                         p.sendActionBar(Component.text("🌙 魔族の夜まで... " + remainingSeconds + "秒", NamedTextColor.LIGHT_PURPLE));
                         p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, remainingSeconds == 1 ? 1.5f : 1.0f);
                     } else {
@@ -132,6 +145,7 @@ public class TimeManager {
 
     private void endDayPhase() {
         if (gameManager.getCurrentState() == GameState.RAID || gameManager.getCurrentState() == GameState.WAITING) return;
+        gameManager.clearDayDiscussionTime();
         gameManager.setCurrentState(GameState.NIGHT);
 
         animateTime(6000, 14000, 50, null);

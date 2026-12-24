@@ -317,6 +317,9 @@ public class QuestBoardGUI implements Listener {
                     Component.text("現在フェーズ: " + phaseText
                             + "  |  表示: " + (safePage + 1) + "/" + (maxPage + 1) + "頁", NamedTextColor.GRAY)
             ));
+            if (gameManager.isDayDiscussionActive()) {
+                guideLore.add(Component.text("💬 朝の話し合いタイム中（あと " + gameManager.getRemainingDayDiscussionSeconds() + "秒で受注解禁）", NamedTextColor.GOLD));
+            }
             if (cdSec > 0) {
                 guideLore.add(Component.text("⏳ 次のクエストまであと " + cdSec + "秒", NamedTextColor.RED));
             }
