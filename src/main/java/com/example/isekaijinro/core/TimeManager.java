@@ -90,6 +90,7 @@ public class TimeManager {
         animateTime(23000, 25000, 40, () -> setOverworldTime(1000));
 
         plugin.getQuestManager().refreshAllQuests(gameManager.getCurrentDay(), gameManager.getDailyRank(), false);
+        gameManager.syncDemonMaxHealth(false);
 
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (p.getGameMode() == GameMode.SPECTATOR) continue;
@@ -135,6 +136,7 @@ public class TimeManager {
 
         animateTime(6000, 14000, 50, null);
         plugin.getQuestManager().refreshAllQuests(gameManager.getCurrentDay(), gameManager.getDailyRank(), true);
+        gameManager.syncDemonMaxHealth(true);
         if (plugin.getWorldInvasionManager() != null) {
             plugin.getWorldInvasionManager().tryRandomInvasion();
         }

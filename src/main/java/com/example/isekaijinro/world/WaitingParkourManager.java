@@ -301,9 +301,13 @@ public class WaitingParkourManager implements Listener {
                         player.sendActionBar(Component.text("🏃 天空アスレチック START！頂上を目指せ！", NamedTextColor.GREEN));
                     }
                 } else if (i < goalIdx) {
-                    if (curCp < i) {
+                    if (curCp < 0 || !runStartMillis.containsKey(uuid)) {
+                        if (lastNoticeUntil.getOrDefault(uuid, 0L) <= now) {
+                            lastNoticeUntil.put(uuid, now + 2000L);
+                            player.sendActionBar(Component.text("⚠ 先にスタートの感圧板を踏んでから挑戦してください！", NamedTextColor.RED));
+                        }
+                    } else if (curCp < i) {
                         playerCheckpoint.put(uuid, i);
-                        runStartMillis.putIfAbsent(uuid, now);
                         giveParkourHotbarItems(player);
                         lastNoticeUntil.put(uuid, now + 1400L);
                         player.playSound(cp, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.3f);

@@ -129,7 +129,8 @@ public class GameManager {
                 continue;
             }
             p.setGameMode(GameMode.ADVENTURE);
-            p.setHealth(AttributeUtil.getMaxHealth(p));
+            AttributeUtil.setMaxHealth(p, 20.0);
+            p.setHealth(20.0);
             p.setFoodLevel(20);
             if (plugin.getOpMenuManager() != null) plugin.getOpMenuManager().giveOpItemIfOp(p);
             p.sendMessage(Component.text("🛡 開始45秒間は安全保護タイムです（PvP・暗殺無効）", NamedTextColor.AQUA));
@@ -160,7 +161,8 @@ public class GameManager {
             } else {
                 p.setGameMode(GameMode.ADVENTURE);
             }
-            p.setHealth(AttributeUtil.getMaxHealth(p));
+            AttributeUtil.setMaxHealth(p, 20.0);
+            p.setHealth(20.0);
             p.setFoodLevel(20);
             if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(p);
             if (waiting != null) p.teleport(waiting);
@@ -182,6 +184,28 @@ public class GameManager {
         if (plugin.getMadmanActionManager() != null) plugin.getMadmanActionManager().clearCooldowns();
         if (plugin.getPlayerSessionListener() != null) plugin.getPlayerSessionListener().cleanup();
         if (plugin.getInvestigationLedger() != null) plugin.getInvestigationLedger().reset();
+    }
+
+    /**
+     * 魔族の最大HPを昼1.5倍(30.0)・夜2.0倍(40.0)に同期する（現在HP比率を維持）。
+     */
+    public void syncDemonMaxHealth(boolean isNight) {
+        if (currentState == GameState.WAITING) return;
+        double targetMax = isNight ? 40.0 : 30.0;
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            PlayerData pd = playerManager.getPlayerData(p.getUniqueId());
+            if (pd == null || !pd.isParticipating() || !pd.isAlive()) continue;
+            if (pd.getRole() == Role.DEMON) {
+                double oldMax = AttributeUtil.getMaxHealth(p);
+                double ratio = oldMax > 0.0 ? Math.min(1.0, p.getHealth() / oldMax) : 1.0;
+                AttributeUtil.setMaxHealth(p, targetMax);
+                double nextHp = Math.max(1.0, Math.min(targetMax, Math.round(targetMax * ratio * 2.0) / 2.0));
+                p.setHealth(nextHp);
+                p.sendMessage(Component.text(
+                        isNight ? "🌙 夜の魔力で最大HPが2倍（♥20）に強化された！" : "☀ 昼の魔力で最大HPが1.5倍（♥15）になった。",
+                        NamedTextColor.DARK_PURPLE));
+            }
+        }
     }
 
     public void syncBossBarForPlayer(Player player) {

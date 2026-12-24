@@ -251,7 +251,7 @@ public class QuestBoardGUI implements Listener {
             List<Component> guideLore = new ArrayList<>(List.of(
                     Component.text(isWaiting
                             ? "クリックで練習クエストへ出発！（練習装備を自動貸与・報酬なし）"
-                            : "クエストクリックで4秒後に出発！(同時受注は1つまで)", NamedTextColor.WHITE),
+                            : "クエストクリックで8秒後に出発！(同時受注は1つまで)", NamedTextColor.WHITE),
                     Component.text(isWaiting
                             ? "途中終了は参加者メニューの「クエスト練習」を右クリック！"
                             : "完了したクエストは次の日まで再受注不可・終了後15秒クールダウン", NamedTextColor.YELLOW),

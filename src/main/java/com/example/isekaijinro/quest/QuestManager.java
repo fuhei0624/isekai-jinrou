@@ -230,7 +230,7 @@ public class QuestManager implements Listener {
         }
 
         BukkitTask task = new BukkitRunnable() {
-            int countdown = 4;
+            int countdown = 8;
 
             @Override
             public void run() {
