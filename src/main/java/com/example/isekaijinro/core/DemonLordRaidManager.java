@@ -45,6 +45,8 @@ public class DemonLordRaidManager implements Listener {
     private final Set<UUID> crystalIds = new HashSet<>();
     private final Set<UUID> minionIds = new HashSet<>();
     private BossBar bossBar;
+    private BossBar preRaidBar;
+    private BukkitTask preRaidTeleportTask;
     private BukkitTask raidLoopTask;
     private double maxBossHp = 400.0;
     private boolean raidActive = false;
@@ -62,7 +64,78 @@ public class DemonLordRaidManager implements Listener {
         return raidActive;
     }
 
+    /**
+     * 魔王ゲージ100%到達後、指定秒数（既定30秒）の猶予カウントダウンを経てから魔王の玉座へテレポートする。
+     */
+    public void scheduleRaidStart(int delaySeconds) {
+        if (raidActive || preRaidTeleportTask != null) return;
+        int totalSec = Math.max(1, delaySeconds);
+
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            p.showTitle(Title.title(
+                    Component.text("⚔ 魔王ゲージ 100% 到達！", NamedTextColor.DARK_RED),
+                    Component.text(totalSec + "秒後に魔王の玉座へテレポート！装備を整えよ！", NamedTextColor.GOLD),
+                    Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(4), Duration.ofMillis(500))
+            ));
+            p.sendMessage(Component.text("🚨 ギルド討伐ゲージが100%に到達しました！" + totalSec + "秒後に魔王レイド決戦場へ全員テレポートします！装備の購入・鑑定・回復を急げ！", NamedTextColor.RED));
+            p.playSound(p.getLocation(), Sound.ENTITY_WITHER_SPAWN, 0.9f, 0.8f);
+        }
+
+        preRaidBar = Bukkit.createBossBar("⏳ 魔王決戦テレポートまであと " + totalSec + "秒！（装備・鑑定・回復を急げ！）", BarColor.RED, BarStyle.SOLID);
+        preRaidBar.setProgress(1.0);
+        for (Player p : Bukkit.getOnlinePlayers()) preRaidBar.addPlayer(p);
+
+        preRaidTeleportTask = new BukkitRunnable() {
+            int left = totalSec;
+
+            @Override
+            public void run() {
+                if (raidActive || gameManager.getCurrentState() == GameState.WAITING) {
+                    clearPreRaidCountdown();
+                    cancel();
+                    return;
+                }
+                if (left <= 0) {
+                    clearPreRaidCountdown();
+                    cancel();
+                    startRaid();
+                    return;
+                }
+                if (preRaidBar != null) {
+                    preRaidBar.setTitle("⏳ 魔王決戦テレポートまであと " + left + "秒！（装備・鑑定・回復を急げ！）");
+                    preRaidBar.setProgress(Math.max(0.0, Math.min(1.0, (double) left / totalSec)));
+                    for (Player p : Bukkit.getOnlinePlayers()) {
+                        if (!preRaidBar.getPlayers().contains(p)) preRaidBar.addPlayer(p);
+                    }
+                }
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    p.sendActionBar(Component.text("⏳ 魔王の玉座へテレポートまであと " + left + "秒...", NamedTextColor.GOLD));
+                    if (left == 10) {
+                        p.sendMessage(Component.text("⏳ 魔王レイド決戦場へのテレポートまであと 10秒！", NamedTextColor.YELLOW));
+                        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 1.0f);
+                    } else if (left <= 5) {
+                        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 1.2f + (5 - left) * 0.12f);
+                    }
+                }
+                left--;
+            }
+        }.runTaskTimer(plugin, 20L, 20L);
+    }
+
+    private void clearPreRaidCountdown() {
+        if (preRaidTeleportTask != null) {
+            preRaidTeleportTask.cancel();
+            preRaidTeleportTask = null;
+        }
+        if (preRaidBar != null) {
+            preRaidBar.removeAll();
+            preRaidBar.setVisible(false);
+            preRaidBar = null;
+        }
+    }
+
     public void startRaid() {
+        clearPreRaidCountdown();
         if (raidActive) return;
         raidActive = true;
         gameManager.setCurrentState(GameState.RAID);
@@ -446,6 +519,7 @@ public class DemonLordRaidManager implements Listener {
     }
 
     public void cleanup() {
+        clearPreRaidCountdown();
         raidActive = false;
         activePlayerSpawn = null;
         if (countdownTask != null) {

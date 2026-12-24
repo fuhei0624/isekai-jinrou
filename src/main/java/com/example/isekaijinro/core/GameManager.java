@@ -250,7 +250,7 @@ public class GameManager {
         if (guildGauge >= guildGaugeTarget) {
             removeGuildGaugeBar();
             if (plugin.getDemonLordRaidManager() != null) {
-                plugin.getDemonLordRaidManager().startRaid();
+                plugin.getDemonLordRaidManager().scheduleRaidStart(30);
             }
         }
     }
