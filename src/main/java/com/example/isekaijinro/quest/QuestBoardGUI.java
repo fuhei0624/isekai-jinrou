@@ -122,6 +122,27 @@ public class QuestBoardGUI implements Listener {
         currentBoardQuests.addAll(pickedDay);
     }
 
+    /**
+     * 同日の昼→夜切替時に、その日の昼クエスト（クリア済み含む）を保ったまま夜限定クエストだけを追加する。
+     */
+    public void appendNightQuests() {
+        int players = getActivePlayerCount();
+        List<QuestRegistry.QuestData> nightPool = new ArrayList<>(QuestRegistry.getNightQuests());
+        Collections.shuffle(nightPool);
+        int nightLimit = Math.max(2, Math.min(nightPool.size(), 1 + (int) Math.ceil(players / 4.0)));
+        List<QuestRegistry.QuestData> toAdd = new ArrayList<>();
+        for (QuestRegistry.QuestData nq : nightPool) {
+            if (toAdd.size() >= nightLimit) break;
+            boolean already = false;
+            for (QuestRegistry.QuestData existing : currentBoardQuests) {
+                if (existing.id == nq.id) { already = true; break; }
+            }
+            if (!already) toAdd.add(nq);
+        }
+        toAdd.sort(Comparator.comparingInt((QuestRegistry.QuestData q) -> rankOrder(q.rank)).thenComparingInt(q -> q.id));
+        currentBoardQuests.addAll(0, toAdd);
+    }
+
     private int rankOrder(String r) {
         return switch (r) {
             case "E" -> 1;
@@ -226,17 +247,22 @@ public class QuestBoardGUI implements Listener {
                 case WAITING -> "🧪 待機中（クエスト練習モード）";
                 default -> "☀ 昼";
             };
-            im.lore(List.of(
+            long cdSec = isWaiting ? 0L : questManager.getRemainingQuestCooldownSeconds(player.getUniqueId());
+            List<Component> guideLore = new ArrayList<>(List.of(
                     Component.text(isWaiting
                             ? "クリックで練習クエストへ出発！（練習装備を自動貸与・報酬なし）"
                             : "クエストクリックで4秒後に出発！(同時受注は1つまで)", NamedTextColor.WHITE),
                     Component.text(isWaiting
                             ? "途中終了は参加者メニューの「クエスト練習」を右クリック！"
-                            : "定員に空きがあれば途中乱入も可能", NamedTextColor.YELLOW),
-                    Component.text("掲示中: " + currentBoardQuests.size() + "件（人数に合わせて自動調整・昼夜でランダム入替）", NamedTextColor.AQUA),
+                            : "完了したクエストは次の日まで再受注不可・終了後15秒クールダウン", NamedTextColor.YELLOW),
+                    Component.text("掲示中: " + currentBoardQuests.size() + "件（1日単位で更新・人数に合わせて自動調整）", NamedTextColor.AQUA),
                     Component.text("現在フェーズ: " + phaseText
                             + "  |  表示: " + (safePage + 1) + "/" + (maxPage + 1) + "頁", NamedTextColor.GRAY)
             ));
+            if (cdSec > 0) {
+                guideLore.add(Component.text("⏳ 次のクエストまであと " + cdSec + "秒", NamedTextColor.RED));
+            }
+            im.lore(guideLore);
             info.setItemMeta(im);
         }
         inv.setItem(51, info);
@@ -289,6 +315,24 @@ public class QuestBoardGUI implements Listener {
     }
 
     private ItemStack createQuestIcon(QuestRegistry.QuestData q) {
+        boolean completedToday = gameManager.getCurrentState() != GameState.WAITING
+                && questManager.isQuestCompletedToday(q.id);
+        if (completedToday) {
+            ItemStack doneItem = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
+            ItemMeta dm = doneItem.getItemMeta();
+            if (dm != null) {
+                dm.displayName(Component.text("✅ [本日クリア済み] " + q.title, NamedTextColor.DARK_GRAY));
+                dm.lore(List.of(
+                        Component.text("ランク: " + q.rank + "級  |  種別: " + q.type.getDisplayName(), NamedTextColor.DARK_GRAY),
+                        Component.text("このクエストは本日すでに達成されました。", NamedTextColor.GRAY),
+                        Component.text("次の日にクエスト一覧が更新されます。", NamedTextColor.DARK_GRAY)
+                ));
+                dm.getPersistentDataContainer().set(questIdKey, PersistentDataType.INTEGER, q.id);
+                doneItem.setItemMeta(dm);
+            }
+            return doneItem;
+        }
+
         Material icon = switch (q.type) {
             case SUBJUGATION -> Material.IRON_SWORD;
             case BOSS -> Material.WITHER_SKELETON_SKULL;
@@ -476,13 +520,9 @@ public class QuestBoardGUI implements Listener {
             return;
         }
         if (data.getContributionPoints() >= data.getTargetPoints()) {
-            String prevBoardRank = gameManager.getDailyRank();
             data.promoteRank();
             if (plugin.getInvestigationLedger() != null) {
                 plugin.getInvestigationLedger().recordRankPromote(player.getUniqueId(), data.getRank());
-            }
-            if (!prevBoardRank.equals(gameManager.getDailyRank())) {
-                refreshBoardQuests(gameManager.getDailyRank(), gameManager.getCurrentState() == GameState.NIGHT);
             }
             player.sendMessage(Component.text("🎉 冒険者ランクが【" + data.getRank() + "級】に昇格しました！", NamedTextColor.GOLD));
             player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);

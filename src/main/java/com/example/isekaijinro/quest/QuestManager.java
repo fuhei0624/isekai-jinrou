@@ -57,6 +57,10 @@ public class QuestManager implements Listener {
     private final Map<UUID, BossBar> activeBossBars = new HashMap<>();
     private final Map<String, Location> occupiedArenaSlots = new HashMap<>();
     private final Map<Location, Integer> questAssignedSlot = new HashMap<>();
+    private final Set<Integer> completedTodayQuestIds = new HashSet<>();
+    private final Map<UUID, Long> questCooldownUntil = new HashMap<>();
+    private int lastBoardDay = -1;
+    private static final long QUEST_END_COOLDOWN_MS = 15_000L;
 
     private final File dataFile;
 
@@ -127,6 +131,17 @@ public class QuestManager implements Listener {
         return activeQuests.get(getBoardVirtualSignLoc(questId));
     }
 
+    public boolean isQuestCompletedToday(int questId) {
+        return completedTodayQuestIds.contains(questId);
+    }
+
+    public long getRemainingQuestCooldownSeconds(UUID playerId) {
+        long until = questCooldownUntil.getOrDefault(playerId, 0L);
+        long diff = until - System.currentTimeMillis();
+        if (diff <= 0L) return 0L;
+        return (diff + 999L) / 1000L;
+    }
+
     public void joinOrStartFromBoard(Player player, QuestRegistry.QuestData qData) {
         GameState state = gameManager.getCurrentState();
         boolean isPractice = (state == GameState.WAITING);
@@ -139,6 +154,17 @@ public class QuestManager implements Listener {
             PlayerData joinPd = playerManager.getPlayerData(player.getUniqueId());
             if (joinPd != null && (!joinPd.isParticipating() || !joinPd.isAlive())) {
                 player.sendMessage(Component.text("👁 観戦中はクエストを受注できません。", NamedTextColor.GRAY));
+                return;
+            }
+            if (isQuestCompletedToday(qData.id)) {
+                player.sendMessage(Component.text("✅ 「" + qData.title + "」は本日クリア済みです！（次の日にクエストが更新されます）", NamedTextColor.GRAY));
+                player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
+                return;
+            }
+            long cdSec = getRemainingQuestCooldownSeconds(player.getUniqueId());
+            if (cdSec > 0) {
+                player.sendMessage(Component.text("⏳ クエスト終了後のクールダウン中です！（あと " + cdSec + "秒）", NamedTextColor.YELLOW));
+                player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
                 return;
             }
             if (qData.nightOnly && state != GameState.NIGHT) {
@@ -516,6 +542,9 @@ public class QuestManager implements Listener {
             return;
         }
 
+        completedTodayQuestIds.add(quest.getQuestId());
+        long cdEnd = System.currentTimeMillis() + QUEST_END_COOLDOWN_MS;
+
         if (plugin.getInvestigationLedger() != null) {
             plugin.getInvestigationLedger().recordQuestComplete(quest.getQuestName(), survivors);
         }
@@ -528,6 +557,7 @@ public class QuestManager implements Listener {
                 && quest.getQuestType() != QuestType.NIGHT_BOUNTY;
 
         for (UUID id : survivors) {
+            questCooldownUntil.put(id, cdEnd);
             Player p = Bukkit.getPlayer(id);
             if (p == null) continue;
             cleanTempQuestItems(p);
@@ -633,6 +663,7 @@ public class QuestManager implements Listener {
                 } else {
                     p.sendMessage(Component.text("❌ クエスト失敗: " + reason, NamedTextColor.RED));
                     p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 0.8f);
+                    questCooldownUntil.put(id, System.currentTimeMillis() + QUEST_END_COOLDOWN_MS);
                     plugin.getRoomManager().teleportToLobby(p, true);
                 }
             }
@@ -733,7 +764,13 @@ public class QuestManager implements Listener {
             }
         }
         if (plugin.getQuestBoardGUI() != null) {
-            plugin.getQuestBoardGUI().refreshBoardQuests(dailyRank, isNight);
+            if (day != lastBoardDay) {
+                lastBoardDay = day;
+                completedTodayQuestIds.clear();
+                plugin.getQuestBoardGUI().refreshBoardQuests(dailyRank, isNight);
+            } else if (isNight) {
+                plugin.getQuestBoardGUI().appendNightQuests();
+            }
         }
     }
 
@@ -942,6 +979,9 @@ public class QuestManager implements Listener {
         activeQuests.clear();
         occupiedArenaSlots.clear();
         questAssignedSlot.clear();
+        completedTodayQuestIds.clear();
+        questCooldownUntil.clear();
+        lastBoardDay = -1;
         for (Player p : Bukkit.getOnlinePlayers()) {
             cleanTempQuestItems(p);
         }

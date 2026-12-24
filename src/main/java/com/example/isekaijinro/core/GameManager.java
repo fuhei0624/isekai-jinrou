@@ -42,9 +42,9 @@ public class GameManager {
     private long gameStartMillis = 0L;
     private static final long START_PROTECTION_MS = 45_000L;
 
-    // ギルド討伐ゲージ（内部精度 10000 = 100.00%、生存者が平均A級到達する貢献度総量に連動）
+    // ギルド討伐ゲージ（内部精度 10000 = 100.00%、A級到達後も推理・装備強化の余裕を残して100%になる設計）
     public static final int GAUGE_INTERNAL_TARGET = 10_000;
-    private static final double TARGET_RANK_A_POINTS_PER_PLAYER = 1350.0;
+    private static final double TARGET_RANK_A_POINTS_PER_PLAYER = 1900.0;
     private int guildGauge = 0;
     private int guildGaugeTarget = GAUGE_INTERNAL_TARGET;
     private int initialNonDemonCount = 1;
