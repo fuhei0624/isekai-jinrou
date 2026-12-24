@@ -28,3 +28,9 @@ trailer/public/audio/*.wav
 
 # Local test server
 local-server/
+
+# Discord VC bot runtime & secrets
+discord-vc-bot/node_modules/
+discord-vc-bot/config.json
+discord-vc-bot/links.json
+discord-vc-bot/channels.json

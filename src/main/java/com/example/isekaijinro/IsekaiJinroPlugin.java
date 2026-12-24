@@ -63,6 +63,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
     private ArenaBuilder arenaBuilder;
     private PlayerManager playerManager;
     private CommunicationManager communicationManager;
+    private DiscordVcBridge discordVcBridge;
     private SpectatorCompassManager spectatorCompassManager;
     private GameManager gameManager;
     private MobAppearanceManager mobAppearanceManager;
@@ -101,6 +102,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         communicationManager    = new CommunicationManager(this, playerManager);
         spectatorCompassManager = new SpectatorCompassManager(this, playerManager);
         gameManager             = new GameManager(this, playerManager);
+        discordVcBridge         = new DiscordVcBridge(this, gameManager, playerManager, arenaBuilder);
         mobAppearanceManager    = new MobAppearanceManager(this, playerManager);
         questManager            = new QuestManager(this, gameManager, playerManager, arenaBuilder);
         questBoardGUI           = new QuestBoardGUI(this, gameManager, questManager);
@@ -200,6 +202,7 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         if (demonLordRaidManager != null) demonLordRaidManager.cleanup();
         if (deathManager != null) deathManager.clearAllBarrels();
         if (communicationManager != null) communicationManager.cleanup();
+        if (discordVcBridge != null) discordVcBridge.shutdown();
         if (mobAppearanceManager != null) mobAppearanceManager.cleanup();
         if (worldInvasionManager != null) worldInvasionManager.cleanup();
         if (playerSessionListener != null) playerSessionListener.cleanup();

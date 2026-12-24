@@ -1,0 +1,12 @@
+{
+  "name": "isekai-jinro-vc-bot",
+  "version": "1.0.0",
+  "description": "Discord Voice Channel auto-mover & night-mute bot for Isekai Jinro Minecraft plugin",
+  "main": "bot.js",
+  "scripts": {
+    "start": "node bot.js"
+  },
+  "dependencies": {
+    "discord.js": "^14.16.3"
+  }
+}
