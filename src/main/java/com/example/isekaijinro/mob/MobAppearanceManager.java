@@ -143,19 +143,40 @@ public class MobAppearanceManager implements Listener {
         EntityEquipment eq = mob.getEquipment();
         if (eq != null) {
             if (leader) {
-                eq.setHelmet(trimmedArmor(Material.DIAMOND_HELMET, TrimMaterial.REDSTONE, TrimPattern.RAISER));
-                eq.setChestplate(trimmedArmor(Material.IRON_CHESTPLATE, TrimMaterial.REDSTONE, TrimPattern.RAISER));
-                eq.setItemInMainHand(new ItemStack(Material.DIAMOND_AXE));
-                AttributeUtil.setScale(mob, 1.35);
+                eq.setHelmet(trimmedArmor(Material.IRON_HELMET, TrimMaterial.REDSTONE, TrimPattern.RAISER));
+                eq.setChestplate(dyedLeather(Material.LEATHER_CHESTPLATE, Color.fromRGB(130, 30, 30)));
+                eq.setItemInMainHand(new ItemStack(Material.STONE_AXE));
+                AttributeUtil.setScale(mob, 1.25);
             } else {
                 eq.setHelmet(dyedLeather(Material.LEATHER_HELMET, Color.fromRGB(130, 30, 30)));
-                eq.setChestplate(dyedLeather(Material.LEATHER_CHESTPLATE, Color.fromRGB(90, 20, 20)));
-                eq.setItemInMainHand(new ItemStack(Material.IRON_SWORD));
+                eq.setItemInMainHand(new ItemStack(Material.STONE_SWORD));
             }
             zeroDrops(eq);
         }
         mob.setCustomNameVisible(true);
         registerTrackedMob(mob, leader ? "☠ 盗賊団首領" : "🗡 盗賊団員", maxHp);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onCreatureSpawn(org.bukkit.event.entity.CreatureSpawnEvent event) {
+        var reason = event.getSpawnReason();
+        if (reason != org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM
+                && reason != org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.COMMAND
+                && reason != org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.SPAWNER_EGG) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onEntityChangeBlock(org.bukkit.event.entity.EntityChangeBlockEvent event) {
+        if (!(event.getEntity() instanceof Player)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onEntityExplode(org.bukkit.event.entity.EntityExplodeEvent event) {
+        event.blockList().clear();
     }
 
     private void attachBossSkills(LivingEntity boss, QuestRegistry.QuestData qData) {

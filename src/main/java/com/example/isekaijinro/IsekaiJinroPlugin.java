@@ -178,6 +178,14 @@ public class IsekaiJinroPlugin extends JavaPlugin {
             }
         }
 
+        arenaBuilder.repairArenaFloors();
+        for (org.bukkit.World w : Bukkit.getWorlds()) {
+            for (org.bukkit.entity.Entity e : w.getEntities()) {
+                if (e instanceof org.bukkit.entity.Monster && e.customName() == null) {
+                    e.remove();
+                }
+            }
+        }
         startAutoUpdateWatcher();
         getLogger().info("異世界冒険者×人狼 v" + ver + " プラグインが有効になりました！");
     }

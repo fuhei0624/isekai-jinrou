@@ -260,6 +260,7 @@ public class ArenaBuilder {
             for (int z = cz - halfSize; z <= cz + halfSize; z++) {
                 boolean isBorder = (x == cx - halfSize || x == cx + halfSize || z == cz - halfSize || z == cz + halfSize);
                 boolean isChecker = ((x + z) & 1) == 0;
+                setBlock(w, x, baseY - 1, z, Material.DEEPSLATE);
                 setBlock(w, x, baseY, z, isBorder ? wallMat : (isChecker ? floorMain : floorAccent));
                 if (isBorder) {
                     for (int y = baseY + 1; y <= baseY + wallHeight; y++) {
@@ -1631,6 +1632,46 @@ public class ArenaBuilder {
         arenaSlots.put(ArenaType.DEMON_LORD_THRONE, new ArrayList<>(List.of(
                 new ArenaSlot(center, playerSpawn, targets)
         )));
+    }
+
+    public void repairArenaFloors() {
+        ArenaType[] types = {
+                ArenaType.MEADOW_RUINS, ArenaType.DARK_DUNGEON,
+                ArenaType.VOLCANO_FORTRESS, ArenaType.FORBIDDEN_ALTAR,
+                ArenaType.DEMON_LORD_THRONE
+        };
+        for (ArenaType t : types) {
+            List<ArenaSlot> slots = arenaSlots.get(t);
+            if (slots == null) continue;
+            Material patchMat = switch (t) {
+                case MEADOW_RUINS -> Material.STONE_BRICKS;
+                case DARK_DUNGEON -> Material.DEEPSLATE_TILES;
+                case VOLCANO_FORTRESS, DEMON_LORD_THRONE -> Material.POLISHED_BLACKSTONE_BRICKS;
+                case FORBIDDEN_ALTAR -> Material.OBSIDIAN;
+                default -> Material.STONE_BRICKS;
+            };
+            int half = (t == ArenaType.DEMON_LORD_THRONE) ? 24 : 20;
+            for (ArenaSlot slot : slots) {
+                Location c = slot.center();
+                if (c == null || c.getWorld() == null) continue;
+                World w = c.getWorld();
+                int cx = c.getBlockX();
+                int floorY = c.getBlockY() - 1;
+                int cz = c.getBlockZ();
+                for (int dx = -half; dx <= half; dx++) {
+                    for (int dz = -half; dz <= half; dz++) {
+                        Block b = w.getBlockAt(cx + dx, floorY, cz + dz);
+                        if (b.getType().isAir()) {
+                            b.setType(patchMat, false);
+                            Block under = w.getBlockAt(cx + dx, floorY - 1, cz + dz);
+                            if (under.getType().isAir()) {
+                                under.setType(Material.DEEPSLATE, false);
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private void registerArenaCoords(ArenaType type, World w, int cx, int baseY, int cz) {

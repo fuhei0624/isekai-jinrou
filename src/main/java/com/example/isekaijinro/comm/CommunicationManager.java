@@ -242,12 +242,6 @@ public class CommunicationManager implements Listener {
                 raidActive ? "魔王降臨中！クリックで決戦場（魔王の玉座）へ即移動！" : "ギルド討伐ゲージ100%で自動開幕（現在待機中）"));
         inv.setItem(14, makeGuiItem(Material.WRITABLE_BOOK, NamedTextColor.AQUA, "📖 ギルド出撃台帳を見る", "誰がどのクエストへ行ったかのアリバイ履歴を確認"));
         inv.setItem(15, makeGuiItem(Material.ENDER_PEARL, NamedTextColor.AQUA, "🏠 ギルド広場へ帰還する", "現在地から安全地帯のギルド広場へ帰還"));
-        boolean invasionActive = plugin.getWorldInvasionManager() != null && plugin.getWorldInvasionManager().isActive();
-        inv.setItem(16, makeGuiItem(
-                invasionActive ? Material.IRON_AXE : Material.GRAY_DYE,
-                invasionActive ? NamedTextColor.GOLD : NamedTextColor.GRAY,
-                "🚨 突発襲撃イベントへ迎撃参戦",
-                invasionActive ? "現在発生中！クリックで襲撃現場へワープ！" : "現在発生中の突発襲撃はありません"));
 
         // 頭上吹き出しエモート (下段)
         inv.setItem(18, makeGuiItem(Material.LIME_DYE, NamedTextColor.GREEN, "💬 👍 OK!", "頭上に3.5秒間吹き出し表示"));
@@ -363,13 +357,6 @@ public class CommunicationManager implements Listener {
                 player.closeInventory();
                 if (plugin.getDemonLordRaidManager() != null) {
                     plugin.getDemonLordRaidManager().teleportToRaid(player);
-                }
-                return;
-            }
-            if (itemName.contains("突発襲撃イベント")) {
-                player.closeInventory();
-                if (plugin.getWorldInvasionManager() != null) {
-                    plugin.getWorldInvasionManager().joinInvasion(player);
                 }
                 return;
             }

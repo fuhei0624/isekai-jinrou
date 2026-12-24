@@ -149,6 +149,7 @@ public class QuestBoardGUI implements Listener {
 
         Inventory inv = Bukkit.createInventory(null, 54, Component.text(GUI_TITLE));
         boolean isRaid = gameManager.getCurrentState() == GameState.RAID;
+        boolean isInvasion = !isRaid && plugin.getWorldInvasionManager() != null && plugin.getWorldInvasionManager().isActive();
 
         if (isRaid) {
             ItemStack frame = createNavButton(Material.RED_STAINED_GLASS_PANE, NamedTextColor.DARK_RED, " ", "魔王レイド決戦中");
@@ -166,6 +167,23 @@ public class QuestBoardGUI implements Listener {
                 raidBtn.setItemMeta(rm);
             }
             inv.setItem(22, raidBtn);
+        } else if (isInvasion) {
+            ItemStack frame = createNavButton(Material.ORANGE_STAINED_GLASS_PANE, NamedTextColor.GOLD, " ", "突発襲撃イベント発生中");
+            for (int slot : new int[]{12, 13, 14, 21, 23, 30, 31, 32}) {
+                inv.setItem(slot, frame);
+            }
+            ItemStack invBtn = new ItemStack(Material.IRON_AXE);
+            ItemMeta ivm = invBtn.getItemMeta();
+            if (ivm != null) {
+                ivm.displayName(Component.text("🚨 盗賊団襲撃イベントへ迎撃参戦！", NamedTextColor.GOLD));
+                ivm.lore(List.of(
+                        Component.text("突発襲撃イベント発生中！（撃退するまで他クエスト停止）", NamedTextColor.RED),
+                        Component.text("クリックで襲撃現場へワープして迎撃に参戦します！", NamedTextColor.YELLOW),
+                        Component.text("撃退報酬: +3000E / +120pt / 魔石×1 / 銀の秘宝", NamedTextColor.GREEN)
+                ));
+                invBtn.setItemMeta(ivm);
+            }
+            inv.setItem(22, invBtn);
         } else {
             int start = safePage * perPage;
             int end = Math.min(start + perPage, currentBoardQuests.size());
@@ -200,7 +218,9 @@ public class QuestBoardGUI implements Listener {
         if (im != null) {
             im.displayName(Component.text("💡 遊び方ガイド", NamedTextColor.GREEN));
             boolean isWaiting = gameManager.getCurrentState() == GameState.WAITING;
-            String phaseText = switch (gameManager.getCurrentState()) {
+            String phaseText = isInvasion
+                    ? "🚨 突発襲撃発生中！"
+                    : switch (gameManager.getCurrentState()) {
                 case NIGHT -> "🌙 夜(夜クエ解放)";
                 case RAID -> "⚔ 魔王レイド決戦中！";
                 case WAITING -> "🧪 待機中（クエスト練習モード）";
@@ -221,7 +241,7 @@ public class QuestBoardGUI implements Listener {
         }
         inv.setItem(51, info);
 
-        if (!isRaid && safePage < maxPage) {
+        if (!isRaid && !isInvasion && safePage < maxPage) {
             inv.setItem(53, createNavButton(Material.ARROW, NamedTextColor.YELLOW, "次のページ ▶",
                     "ページ " + (safePage + 2) + " を見る"));
         }
@@ -417,8 +437,20 @@ public class QuestBoardGUI implements Listener {
             return;
         }
 
+        if (name.contains("盗賊団襲撃イベント")) {
+            player.closeInventory();
+            if (plugin.getWorldInvasionManager() != null) {
+                plugin.getWorldInvasionManager().joinInvasion(player);
+            }
+            return;
+        }
+
         if (gameManager.getCurrentState() == GameState.RAID) {
             player.sendMessage(Component.text("⚔ 魔王レイド決戦中はクエストを受注できません！", NamedTextColor.RED));
+            return;
+        }
+        if (plugin.getWorldInvasionManager() != null && plugin.getWorldInvasionManager().isActive()) {
+            player.sendMessage(Component.text("🚨 突発襲撃イベント発生中は他のクエストを受注できません！中央のボタンから迎撃に参戦してください！", NamedTextColor.RED));
             return;
         }
 

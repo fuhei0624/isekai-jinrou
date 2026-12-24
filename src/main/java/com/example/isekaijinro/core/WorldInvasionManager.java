@@ -91,24 +91,24 @@ public class WorldInvasionManager implements Listener {
         invasionMobs.clear();
         participants.clear();
 
-        // 盗賊7体＋首領1体
-        for (int i = 0; i < 8; i++) {
-            double angle = (Math.PI * 2 / 8) * i;
-            Location spawn = battleCenter.clone().add(Math.cos(angle) * 9, 0, Math.sin(angle) * 9);
+        // 盗賊4体＋首領1体（序盤〜中盤装備でも楽しく撃退できるバランス）
+        for (int i = 0; i < 5; i++) {
+            double angle = (Math.PI * 2 / 5) * i;
+            Location spawn = battleCenter.clone().add(Math.cos(angle) * 8, 0, Math.sin(angle) * 8 - 3);
             boolean isLeader = (i == 0);
             EntityType type = isLeader ? EntityType.VINDICATOR : EntityType.PILLAGER;
             LivingEntity mob = (LivingEntity) battleCenter.getWorld().spawnEntity(spawn, type);
             mob.setRemoveWhenFarAway(false);
-            double hp = isLeader ? 120.0 : 40.0;
+            double hp = isLeader ? 60.0 : 22.0;
             com.example.isekaijinro.util.AttributeUtil.setMaxHealth(mob, hp);
-            com.example.isekaijinro.util.AttributeUtil.setAttackDamage(mob, isLeader ? 10.0 : 5.0);
+            com.example.isekaijinro.util.AttributeUtil.setAttackDamage(mob, isLeader ? 4.0 : 2.5);
             if (plugin.getMobAppearanceManager() != null) {
                 plugin.getMobAppearanceManager().customizeBandit(mob, isLeader, hp);
             }
             invasionMobs.add(mob.getUniqueId());
         }
 
-        Component invite = Component.text("🚨 【突発イベント】 盗賊団が「" + areaName + "」を襲撃中！！ 手元の『合図コンパス』から迎撃に参戦せよ！", NamedTextColor.RED);
+        Component invite = Component.text("🚨 【突発イベント】 盗賊団が「" + areaName + "」を襲撃中！！ ギルド広場の『ギルド係員』から迎撃に参戦せよ！", NamedTextColor.RED);
 
         for (Player p : Bukkit.getOnlinePlayers()) {
             p.sendMessage(invite);
@@ -159,7 +159,9 @@ public class WorldInvasionManager implements Listener {
             return;
         }
         participants.add(player.getUniqueId());
-        player.teleport(battleCenter);
+        Location safeSpawn = battleCenter.clone().add(0, 0, 11);
+        safeSpawn.setYaw(180f);
+        player.teleport(safeSpawn);
         player.sendMessage(Component.text("⚔ 盗賊団迎撃戦に参戦しました！全員倒して報酬を獲得せよ！", NamedTextColor.GOLD));
     }
 

@@ -401,6 +401,24 @@ public class GimmickQuestEngine implements Listener {
     //  4. ミミック宝探し (MIMIC_HUNT)
     // ════════════════════════════════════════════════════════════
     private void setupMimicHunt(Session s) {
+        // 床に万が一穴が空いていれば即修復して落下事故を防止
+        World w = s.center.getWorld();
+        int cx = s.center.getBlockX();
+        int floorY = s.center.getBlockY() - 1;
+        int cz = s.center.getBlockZ();
+        Material patch = (s.qData.arenaType == com.example.isekaijinro.world.ArenaType.DARK_DUNGEON)
+                ? Material.DEEPSLATE_TILES : Material.STONE_BRICKS;
+        for (int dx = -12; dx <= 12; dx++) {
+            for (int dz = -12; dz <= 12; dz++) {
+                Block fb = w.getBlockAt(cx + dx, floorY, cz + dz);
+                if (fb.getType().isAir()) {
+                    fb.setType(patch, false);
+                    Block under = w.getBlockAt(cx + dx, floorY - 1, cz + dz);
+                    if (under.getType().isAir()) under.setType(Material.DEEPSLATE, false);
+                }
+            }
+        }
+
         List<Location> spots = new ArrayList<>();
         for (int dx = -8; dx <= 8; dx += 8) {
             for (int dz = -8; dz <= 8; dz += 8) {
@@ -466,8 +484,12 @@ public class GimmickQuestEngine implements Listener {
 
         for (int dx = -6; dx <= 6; dx++) {
             for (int dz = -6; dz <= 6; dz++) {
-                boolean outerWall = (Math.abs(dx) == 6 || Math.abs(dz) == 6) && !(dx == 0 && dz == 6);
-                boolean innerWall = (Math.abs(dx) % 2 == 0 && Math.abs(dz) % 2 == 0) && (dx != 0 || dz != 0);
+                // 南側中央(dz == 6, dx = -1..+1)を幅3マスの広い入口として必ず開ける
+                boolean isEntrance = (dz == 6 && Math.abs(dx) <= 1);
+                boolean outerWall = (Math.abs(dx) == 6 || Math.abs(dz) == 6) && !isEntrance;
+                boolean innerWall = (Math.abs(dx) < 6 && Math.abs(dz) < 6)
+                        && (Math.abs(dx) % 2 == 0 && Math.abs(dz) % 2 == 0)
+                        && (dx != 0 || dz != 0);
                 boolean bridgeWall = (dx == -3 && dz >= -4 && dz <= 2) || (dx == 3 && dz >= -2 && dz <= 4)
                         || (dz == 0 && Math.abs(dx) <= 4 && dx != 0 && dx != -4 && dx != 4);
                 if (outerWall || innerWall || bridgeWall) {
@@ -478,26 +500,23 @@ public class GimmickQuestEngine implements Listener {
             }
         }
 
+        // 入口の両脇と迷宮内に光源を配置して視界を確保（暗闇エフェクトは廃止）
+        setTempBlock(s, new Location(w, cx - 2, baseY + 1, cz + 6), Material.SEA_LANTERN);
+        setTempBlock(s, new Location(w, cx + 2, baseY + 1, cz + 6), Material.SEA_LANTERN);
+        setTempBlock(s, new Location(w, cx - 2, baseY + 3, cz + 6), Material.LANTERN);
+        setTempBlock(s, new Location(w, cx + 2, baseY + 3, cz + 6), Material.LANTERN);
+        int[][] lights = {{-4, -4}, {4, -4}, {-4, 4}, {4, 4}, {0, 4}, {0, -4}};
+        for (int[] lt : lights) {
+            setTempBlock(s, new Location(w, cx + lt[0], baseY + 2, cz + lt[1]), Material.SEA_LANTERN);
+        }
+
         int[][] seals = {{-5, -5}, {5, -5}, {0, 0}};
         for (int[] seal : seals) {
+            setTempBlock(s, new Location(w, cx + seal[0], baseY - 1, cz + seal[1]), Material.GLOWSTONE);
             setTempBlock(s, new Location(w, cx + seal[0], baseY, cz + seal[1]), Material.CRYING_OBSIDIAN);
         }
 
-        notifyParticipants(s, "🌑 暗闇の迷宮内にある3つの『泣く黒曜石(封印)』を右クリックで破壊せよ！", NamedTextColor.DARK_PURPLE);
-
-        BukkitTask darkTask = new BukkitRunnable() {
-            @Override
-            public void run() {
-                if (!sessions.containsKey(s.signLoc)) { cancel(); return; }
-                for (UUID uid : s.quest.getParticipants()) {
-                    Player p = Bukkit.getPlayer(uid);
-                    if (p != null && p.getGameMode() != GameMode.SPECTATOR) {
-                        p.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 60, 0, false, false));
-                    }
-                }
-            }
-        }.runTaskTimer(plugin, 0L, 40L);
-        s.tasks.add(darkTask);
+        notifyParticipants(s, "🌑 目の前の光る入口から迷宮へ入り、3つの『泣く黒曜石(封印)』を右クリックで破壊せよ！", NamedTextColor.LIGHT_PURPLE);
     }
 
     // ════════════════════════════════════════════════════════════
