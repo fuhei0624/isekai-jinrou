@@ -143,6 +143,52 @@ public class QuestBoardGUI implements Listener {
         currentBoardQuests.addAll(0, toAdd);
     }
 
+    /**
+     * 完了したクエストの枠を、30秒後に1件だけ新しいランダムクエストへ差し替える。
+     */
+    public QuestRegistry.QuestData replenishClearedQuest(int clearedQuestId, String dailyRank, boolean isNight) {
+        int replaceIdx = -1;
+        Set<Integer> onBoardIds = new HashSet<>();
+        for (int i = 0; i < currentBoardQuests.size(); i++) {
+            int id = currentBoardQuests.get(i).id;
+            onBoardIds.add(id);
+            if (id == clearedQuestId) replaceIdx = i;
+        }
+
+        List<QuestRegistry.QuestData> pool = new ArrayList<>(QuestRegistry.getDayQuestsForRank(dailyRank));
+        if (isNight) {
+            pool.addAll(QuestRegistry.getNightQuests());
+        }
+        Collections.shuffle(pool);
+
+        QuestRegistry.QuestData picked = null;
+        for (QuestRegistry.QuestData q : pool) {
+            if (!onBoardIds.contains(q.id) && !questManager.isQuestCompletedToday(q.id)) {
+                picked = q;
+                break;
+            }
+        }
+        if (picked == null) {
+            for (QuestRegistry.QuestData q : pool) {
+                if (!onBoardIds.contains(q.id)) {
+                    picked = q;
+                    break;
+                }
+            }
+        }
+        if (picked == null && !pool.isEmpty()) {
+            picked = pool.get(0);
+        }
+        if (picked == null) return null;
+
+        if (replaceIdx >= 0) {
+            currentBoardQuests.set(replaceIdx, picked);
+        } else {
+            currentBoardQuests.add(picked);
+        }
+        return picked;
+    }
+
     private int rankOrder(String r) {
         return switch (r) {
             case "E" -> 1;
@@ -333,11 +379,11 @@ public class QuestBoardGUI implements Listener {
             ItemStack doneItem = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
             ItemMeta dm = doneItem.getItemMeta();
             if (dm != null) {
-                dm.displayName(Component.text("✅ [本日クリア済み] " + q.title, NamedTextColor.DARK_GRAY));
+                dm.displayName(Component.text("✅ [クリア済み・補充待ち] " + q.title, NamedTextColor.DARK_GRAY));
                 dm.lore(List.of(
                         Component.text("ランク: " + q.rank + "級  |  種別: " + q.type.getDisplayName(), NamedTextColor.DARK_GRAY),
-                        Component.text("このクエストは本日すでに達成されました。", NamedTextColor.GRAY),
-                        Component.text("次の日にクエスト一覧が更新されます。", NamedTextColor.DARK_GRAY)
+                        Component.text("このクエストはすでに達成されました。", NamedTextColor.GRAY),
+                        Component.text("完了から30秒後に新しいクエストが1件補充されます。", NamedTextColor.AQUA)
                 ));
                 dm.getPersistentDataContainer().set(questIdKey, PersistentDataType.INTEGER, q.id);
                 doneItem.setItemMeta(dm);

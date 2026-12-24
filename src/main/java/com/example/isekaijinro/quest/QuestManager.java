@@ -55,6 +55,7 @@ public class QuestManager implements Listener {
     private final Map<UUID, Location> spawnedQuestMobs = new HashMap<>();
     private final Map<Location, BukkitTask> pendingCountdowns = new HashMap<>();
     private final Map<UUID, BukkitTask> pendingLateJoinTasks = new HashMap<>();
+    private final List<BukkitTask> pendingReplenishTasks = new ArrayList<>();
     private final Map<UUID, BossBar> activeBossBars = new HashMap<>();
     private final Map<String, Location> occupiedArenaSlots = new HashMap<>();
     private final Map<Location, Integer> questAssignedSlot = new HashMap<>();
@@ -572,6 +573,7 @@ public class QuestManager implements Listener {
 
         completedTodayQuestIds.add(quest.getQuestId());
         long cdEnd = System.currentTimeMillis() + QUEST_END_COOLDOWN_MS;
+        scheduleQuestReplenish(quest.getQuestId());
 
         if (plugin.getInvestigationLedger() != null) {
             plugin.getInvestigationLedger().recordQuestComplete(quest.getQuestName(), survivors);
@@ -761,6 +763,31 @@ public class QuestManager implements Listener {
             player.sendMessage(Component.text("⛅ 待機ロビーへ戻りました。", NamedTextColor.YELLOW));
         }
         player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 1.2f);
+    }
+
+    private void scheduleQuestReplenish(int clearedQuestId) {
+        int scheduledDay = gameManager.getCurrentDay();
+        BukkitTask task = new BukkitRunnable() {
+            @Override
+            public void run() {
+                GameState st = gameManager.getCurrentState();
+                if (st != GameState.DAY && st != GameState.NIGHT) return;
+                if (gameManager.getCurrentDay() != scheduledDay) return;
+                if (plugin.getQuestBoardGUI() == null) return;
+                QuestRegistry.QuestData added = plugin.getQuestBoardGUI().replenishClearedQuest(
+                        clearedQuestId, gameManager.getDailyRank(), st == GameState.NIGHT);
+                if (added != null) {
+                    completedTodayQuestIds.remove(added.id);
+                    for (Player p : Bukkit.getOnlinePlayers()) {
+                        if (p.getGameMode() == GameMode.SPECTATOR) continue;
+                        if (arenaBuilder != null && arenaBuilder.isInLobbySafeZone(p.getLocation())) {
+                            p.sendMessage(Component.text("📜 ギルド掲示板に新クエスト「" + added.title + "」が張り出されました！", NamedTextColor.AQUA));
+                        }
+                    }
+                }
+            }
+        }.runTaskLater(plugin, 20L * 30L);
+        pendingReplenishTasks.add(task);
     }
 
     public void cleanTempQuestItems(Player player) {
@@ -1008,6 +1035,8 @@ public class QuestManager implements Listener {
         pendingCountdowns.clear();
         for (BukkitTask t : pendingLateJoinTasks.values()) t.cancel();
         pendingLateJoinTasks.clear();
+        for (BukkitTask t : pendingReplenishTasks) t.cancel();
+        pendingReplenishTasks.clear();
         activeQuests.clear();
         occupiedArenaSlots.clear();
         questAssignedSlot.clear();
