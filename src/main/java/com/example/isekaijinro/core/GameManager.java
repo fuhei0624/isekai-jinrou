@@ -94,7 +94,6 @@ public class GameManager {
         }
 
         cleanupActiveSystems();
-        clearStageDebris();
         if (plugin.getWaitingParkourManager() != null) plugin.getWaitingParkourManager().resetAll();
         playerManager.resetAll();
 
@@ -130,9 +129,6 @@ public class GameManager {
                 continue;
             }
             p.setGameMode(GameMode.ADVENTURE);
-            p.getInventory().clear();
-            p.setLevel(0);
-            p.setExp(0f);
             AttributeUtil.setMaxHealth(p, 20.0);
             p.setHealth(20.0);
             p.setFoodLevel(20);
@@ -431,6 +427,9 @@ public class GameManager {
                         AttributeUtil.setMaxHealth(p, 20.0);
                         p.setHealth(20.0);
                         p.setFoodLevel(20);
+                        p.getInventory().clear();
+                        p.setLevel(0);
+                        p.setExp(0f);
                         if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(p);
                         final Player target = p;
                         Bukkit.getScheduler().runTaskLater(plugin, () -> {
