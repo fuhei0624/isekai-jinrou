@@ -199,15 +199,20 @@ public class QuestBoardGUI implements Listener {
         ItemMeta im = info.getItemMeta();
         if (im != null) {
             im.displayName(Component.text("💡 遊び方ガイド", NamedTextColor.GREEN));
+            boolean isWaiting = gameManager.getCurrentState() == GameState.WAITING;
             String phaseText = switch (gameManager.getCurrentState()) {
                 case NIGHT -> "🌙 夜(夜クエ解放)";
                 case RAID -> "⚔ 魔王レイド決戦中！";
-                case WAITING -> "⏳ 待機中";
+                case WAITING -> "🧪 待機中（クエスト練習モード）";
                 default -> "☀ 昼";
             };
             im.lore(List.of(
-                    Component.text("クエストクリックで4秒後に出発！(同時受注は1つまで)", NamedTextColor.WHITE),
-                    Component.text("定員に空きがあれば途中乱入も可能", NamedTextColor.YELLOW),
+                    Component.text(isWaiting
+                            ? "クリックで練習クエストへ出発！（練習装備を自動貸与・報酬なし）"
+                            : "クエストクリックで4秒後に出発！(同時受注は1つまで)", NamedTextColor.WHITE),
+                    Component.text(isWaiting
+                            ? "途中終了は参加者メニューの「クエスト練習」を右クリック！"
+                            : "定員に空きがあれば途中乱入も可能", NamedTextColor.YELLOW),
                     Component.text("掲示中: " + currentBoardQuests.size() + "件（人数に合わせて自動調整・昼夜でランダム入替）", NamedTextColor.AQUA),
                     Component.text("現在フェーズ: " + phaseText
                             + "  |  表示: " + (safePage + 1) + "/" + (maxPage + 1) + "頁", NamedTextColor.GRAY)
@@ -309,11 +314,15 @@ public class QuestBoardGUI implements Listener {
         List<Component> lore = new ArrayList<>();
         lore.add(Component.text("ランク: " + q.rank + "級  |  種別: " + q.type.getDisplayName(), NamedTextColor.YELLOW));
         lore.add(Component.text("舞台: " + q.arenaType.getDisplayName() + "  |  定員: " + currentCount + " / " + q.maxPlayers + "人", NamedTextColor.AQUA));
-        double estPct = gameManager.estimateGaugePercentExact(q.rewardPoints, 1);
-        String estStr = estPct >= 10.0
-                ? ("+" + Math.round(estPct) + "%")
-                : String.format(java.util.Locale.ROOT, "+%.1f%%", estPct);
-        lore.add(Component.text("報酬: " + q.rewardEmeralds + "E / " + q.rewardPoints + "pt / ゲージ約" + estStr + "/人", NamedTextColor.GREEN));
+        if (gameManager.getCurrentState() == GameState.WAITING) {
+            lore.add(Component.text("🧪 待機中クエスト練習（報酬なし・練習装備を自動貸与）", NamedTextColor.LIGHT_PURPLE));
+        } else {
+            double estPct = gameManager.estimateGaugePercentExact(q.rewardPoints, 1);
+            String estStr = estPct >= 10.0
+                    ? ("+" + Math.round(estPct) + "%")
+                    : String.format(java.util.Locale.ROOT, "+%.1f%%", estPct);
+            lore.add(Component.text("報酬: " + q.rewardEmeralds + "E / " + q.rewardPoints + "pt / ゲージ約" + estStr + "/人", NamedTextColor.GREEN));
+        }
         lore.add(Component.text(getGimmickHint(q.type), NamedTextColor.GRAY));
         if (runningHere != null && !runningHere.getParticipants().isEmpty()) {
             List<String> names = new ArrayList<>();
@@ -410,10 +419,6 @@ public class QuestBoardGUI implements Listener {
 
         if (gameManager.getCurrentState() == GameState.RAID) {
             player.sendMessage(Component.text("⚔ 魔王レイド決戦中はクエストを受注できません！", NamedTextColor.RED));
-            return;
-        }
-        if (gameManager.getCurrentState() == GameState.WAITING) {
-            player.sendMessage(Component.text("⏳ 試合開始前はクエストを受注できません！（OPテストは主催者メニューから行えます）", NamedTextColor.YELLOW));
             return;
         }
 

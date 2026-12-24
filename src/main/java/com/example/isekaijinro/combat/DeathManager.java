@@ -166,6 +166,18 @@ public class DeathManager implements Listener {
             event.getDrops().clear();
             event.setDroppedExp(0);
             event.deathMessage(null);
+            Player victim = event.getEntity();
+            if (plugin.getQuestManager() != null) {
+                plugin.getQuestManager().removeActiveQuest(victim);
+                plugin.getQuestManager().cleanTempQuestItems(victim);
+            }
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!victim.isOnline() || gameManager.getCurrentState() != GameState.WAITING) return;
+                Location waitLoc = arenaBuilder != null ? arenaBuilder.getWaitingLobbySpawn() : null;
+                if (waitLoc != null) victim.teleport(waitLoc);
+                victim.setGameMode(GameMode.ADVENTURE);
+                if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(victim);
+            }, 3L);
             return;
         }
 

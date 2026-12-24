@@ -616,6 +616,14 @@ public class GimmickQuestEngine implements Listener {
         if (pm != null) {
             pm.displayName(Component.text("⛏ 発掘用ピッケル（一時貸与）", NamedTextColor.AQUA));
             try { pm.addEnchant(Enchantment.EFFICIENCY, 3, true); } catch (Exception ignored) {}
+            try {
+                pm.setDestroyableKeys(List.of(
+                        Material.STONE.getKey(),
+                        Material.DEEPSLATE.getKey(),
+                        Material.DIAMOND_ORE.getKey(),
+                        Material.EMERALD_ORE.getKey()
+                ));
+            } catch (Exception ignored) {}
             pick.setItemMeta(pm);
         }
         return ItemKeyUtil.tag(pick, ItemKeyUtil.TEMP_QUEST_TOOL);

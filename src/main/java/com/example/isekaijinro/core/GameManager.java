@@ -128,7 +128,7 @@ public class GameManager {
                 if (plugin.getOpMenuManager() != null) plugin.getOpMenuManager().giveOpItemIfOp(p);
                 continue;
             }
-            p.setGameMode(GameMode.SURVIVAL);
+            p.setGameMode(GameMode.ADVENTURE);
             p.setHealth(AttributeUtil.getMaxHealth(p));
             p.setFoodLevel(20);
             if (plugin.getOpMenuManager() != null) plugin.getOpMenuManager().giveOpItemIfOp(p);

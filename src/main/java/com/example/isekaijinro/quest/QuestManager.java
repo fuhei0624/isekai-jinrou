@@ -129,23 +129,24 @@ public class QuestManager implements Listener {
 
     public void joinOrStartFromBoard(Player player, QuestRegistry.QuestData qData) {
         GameState state = gameManager.getCurrentState();
+        boolean isPractice = (state == GameState.WAITING);
         if (state == GameState.RAID) {
             player.sendMessage(Component.text("⚔ 魔王レイド決戦中はクエストを受注できません！", NamedTextColor.RED));
             return;
         }
-        if (state == GameState.WAITING) {
-            player.sendMessage(Component.text("⏳ 試合開始前はクエストを受注できません！（OPテストは主催者メニューから行えます）", NamedTextColor.YELLOW));
-            return;
-        }
         if (player.getGameMode() == GameMode.SPECTATOR) return;
-        PlayerData joinPd = playerManager.getPlayerData(player.getUniqueId());
-        if (joinPd != null && (!joinPd.isParticipating() || !joinPd.isAlive())) {
-            player.sendMessage(Component.text("👁 観戦中はクエストを受注できません。", NamedTextColor.GRAY));
-            return;
-        }
-        if (qData.nightOnly && state != GameState.NIGHT) {
-            player.sendMessage(Component.text("🌙 このクエストは夜フェーズ限定です！", NamedTextColor.DARK_PURPLE));
-            return;
+        if (!isPractice) {
+            PlayerData joinPd = playerManager.getPlayerData(player.getUniqueId());
+            if (joinPd != null && (!joinPd.isParticipating() || !joinPd.isAlive())) {
+                player.sendMessage(Component.text("👁 観戦中はクエストを受注できません。", NamedTextColor.GRAY));
+                return;
+            }
+            if (qData.nightOnly && state != GameState.NIGHT) {
+                player.sendMessage(Component.text("🌙 このクエストは夜フェーズ限定です！", NamedTextColor.DARK_PURPLE));
+                return;
+            }
+        } else if (plugin.getWaitingParkourManager() != null) {
+            plugin.getWaitingParkourManager().cancelParkour(player);
         }
         ActiveQuest alreadyJoined = getAnyQuestOfPlayer(player);
         if (alreadyJoined != null) {
@@ -176,20 +177,27 @@ public class QuestManager implements Listener {
         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
 
         if (aq.isInProgress()) {
-            player.sendMessage(Component.text("進行中のクエスト「" + qData.title + "」に乱入しました！", NamedTextColor.LIGHT_PURPLE));
+            player.sendMessage(Component.text(
+                    (isPractice ? "🧪 練習クエスト「" : "進行中のクエスト「") + qData.title + "」に乱入しました！",
+                    NamedTextColor.LIGHT_PURPLE));
+            if (isPractice) {
+                givePracticeGear(player);
+            }
             if (qData.type != QuestType.COLLAPSE_RUN) {
                 int slotIdx = questAssignedSlot.getOrDefault(vLoc, 0);
                 Location teleportLoc = resolvePlayerSpawn(qData, slotIdx);
                 if (teleportLoc != null) player.teleport(teleportLoc);
             }
             gimmickEngine.onLateJoin(player, aq);
-            if (plugin.getInvestigationLedger() != null) {
+            if (!isPractice && plugin.getInvestigationLedger() != null) {
                 plugin.getInvestigationLedger().recordQuestLateJoin(qData.title, player.getUniqueId());
             }
             return;
         }
 
-        player.sendMessage(Component.text("📜 「" + qData.title + "」を受注しました！", NamedTextColor.GREEN));
+        player.sendMessage(Component.text(
+                (isPractice ? "🧪 練習クエスト「" : "📜 「") + qData.title + "」を受注しました！",
+                NamedTextColor.GREEN));
         if (pendingCountdowns.containsKey(vLoc)) {
             player.sendMessage(Component.text("既存のパーティに合流しました！まもなく出発します。", NamedTextColor.YELLOW));
             return;
@@ -269,12 +277,18 @@ public class QuestManager implements Listener {
         occupiedArenaSlots.put(slotKey(qData.arenaType, slotIdx), signLoc);
         questAssignedSlot.put(signLoc, slotIdx);
 
+        boolean isPractice = (gameManager.getCurrentState() == GameState.WAITING);
         for (UUID id : targets) {
             Player p = Bukkit.getPlayer(id);
-            if (p != null) p.teleport(pSpawn);
+            if (p != null) {
+                if (isPractice) {
+                    givePracticeGear(p);
+                }
+                p.teleport(pSpawn);
+            }
         }
 
-        if (plugin.getInvestigationLedger() != null) {
+        if (!isPractice && plugin.getInvestigationLedger() != null) {
             plugin.getInvestigationLedger().recordQuestDepart(qData.title, targets);
         }
 
@@ -387,7 +401,7 @@ public class QuestManager implements Listener {
         quest.addProgress(1);
         broadcastProgress(quest);
 
-        if (killer != null) {
+        if (killer != null && gameManager.getCurrentState() != GameState.WAITING) {
             if (quest.getQuestType() == QuestType.BOSS
                     || quest.getQuestType() == QuestType.NIGHT_BOUNTY
                     || (quest.getQuestType() == QuestType.BOSS_RUSH && quest.isCompleted())) {
@@ -475,6 +489,32 @@ public class QuestManager implements Listener {
         gimmickEngine.cleanupSession(signLoc);
         releaseArenaSlot(signLoc, quest.getArenaType());
         List<UUID> survivors = new ArrayList<>(quest.getParticipants());
+
+        if (gameManager.getCurrentState() == GameState.WAITING) {
+            for (UUID id : survivors) {
+                Player p = Bukkit.getPlayer(id);
+                if (p == null) continue;
+                cleanTempQuestItems(p);
+                p.setHealth(AttributeUtil.getMaxHealth(p));
+                p.setFoodLevel(20);
+                p.showTitle(Title.title(
+                        Component.text("🏆 クエスト練習クリア！", NamedTextColor.GOLD),
+                        Component.text(quest.getQuestName(), NamedTextColor.YELLOW)));
+                p.sendMessage(Component.text("🧪 練習クエスト「" + quest.getQuestName() + "」をクリアしました！（まもなく待機ロビーへ戻ります）", NamedTextColor.GREEN));
+                p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
+                final UUID targetUuid = id;
+                new BukkitRunnable() {
+                    @Override
+                    public void run() {
+                        Player online = Bukkit.getPlayer(targetUuid);
+                        if (online != null && online.isOnline() && gameManager.getCurrentState() == GameState.WAITING) {
+                            returnToWaitingLobby(online);
+                        }
+                    }
+                }.runTaskLater(plugin, 40L);
+            }
+            return;
+        }
 
         if (plugin.getInvestigationLedger() != null) {
             plugin.getInvestigationLedger().recordQuestComplete(quest.getQuestName(), survivors);
@@ -574,7 +614,8 @@ public class QuestManager implements Listener {
     public void failQuest(ActiveQuest quest, Location signLoc, String reason) {
         gimmickEngine.cleanupSession(signLoc);
         releaseArenaSlot(signLoc, quest.getArenaType());
-        if (plugin.getInvestigationLedger() != null) {
+        boolean isPractice = (gameManager.getCurrentState() == GameState.WAITING);
+        if (!isPractice && plugin.getInvestigationLedger() != null) {
             plugin.getInvestigationLedger().recordQuestFail(quest.getQuestName(), reason);
         }
         activeQuests.remove(signLoc);
@@ -583,11 +624,84 @@ public class QuestManager implements Listener {
             Player p = Bukkit.getPlayer(id);
             if (p != null) {
                 cleanTempQuestItems(p);
-                p.sendMessage(Component.text("❌ クエスト失敗: " + reason, NamedTextColor.RED));
-                p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 0.8f);
-                plugin.getRoomManager().teleportToLobby(p, true);
+                if (isPractice) {
+                    p.setHealth(AttributeUtil.getMaxHealth(p));
+                    p.setFoodLevel(20);
+                    p.sendMessage(Component.text("❌ クエスト練習失敗: " + reason, NamedTextColor.RED));
+                    p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 0.8f);
+                    returnToWaitingLobby(p);
+                } else {
+                    p.sendMessage(Component.text("❌ クエスト失敗: " + reason, NamedTextColor.RED));
+                    p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 0.8f);
+                    plugin.getRoomManager().teleportToLobby(p, true);
+                }
             }
         }
+    }
+
+    private void givePracticeGear(Player player) {
+        for (ItemStack it : player.getInventory().getContents()) {
+            if (it != null && it.getType() == Material.IRON_SWORD && ItemKeyUtil.hasId(it, ItemKeyUtil.TEMP_QUEST_TOOL)) {
+                return;
+            }
+        }
+        ItemStack sword = tagPracticeItem(new ItemStack(Material.IRON_SWORD), "🧪 練習用の鉄の剣");
+        ItemStack bow = tagPracticeItem(new ItemStack(Material.BOW), "🧪 練習用の弓");
+        ItemStack arrows = tagPracticeItem(new ItemStack(Material.ARROW, 32), "🧪 練習用の矢");
+        ItemStack bread = tagPracticeItem(new ItemStack(Material.BREAD, 8), "🧪 練習用のパン");
+        player.getInventory().addItem(sword, bow, arrows, bread);
+
+        var inv = player.getInventory();
+        if (inv.getHelmet() == null || inv.getHelmet().getType().isAir()) {
+            inv.setHelmet(tagPracticeItem(new ItemStack(Material.IRON_HELMET), "🧪 練習用の鉄兜"));
+        }
+        if (inv.getChestplate() == null || inv.getChestplate().getType().isAir()) {
+            inv.setChestplate(tagPracticeItem(new ItemStack(Material.IRON_CHESTPLATE), "🧪 練習用の鉄胸当て"));
+        }
+        if (inv.getLeggings() == null || inv.getLeggings().getType().isAir()) {
+            inv.setLeggings(tagPracticeItem(new ItemStack(Material.IRON_LEGGINGS), "🧪 練習用の鉄脚甲"));
+        }
+        if (inv.getBoots() == null || inv.getBoots().getType().isAir()) {
+            inv.setBoots(tagPracticeItem(new ItemStack(Material.IRON_BOOTS), "🧪 練習用の鉄ブーツ"));
+        }
+        player.sendMessage(Component.text("🧪 練習用の鉄装備・弓・パンを貸与しました（終了時に自動回収されます）", NamedTextColor.AQUA));
+    }
+
+    private ItemStack tagPracticeItem(ItemStack item, String name) {
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.displayName(Component.text(name, NamedTextColor.AQUA));
+            meta.lore(List.of(Component.text("待機中クエスト練習用の貸与装備（終了時に自動回収）", NamedTextColor.GRAY)));
+            item.setItemMeta(meta);
+        }
+        return ItemKeyUtil.tag(item, ItemKeyUtil.TEMP_QUEST_TOOL);
+    }
+
+    private void returnToWaitingLobby(Player player) {
+        Location waitSpawn = arenaBuilder.getWaitingLobbySpawn();
+        if (waitSpawn == null) waitSpawn = arenaBuilder.getLobbySpawn();
+        if (waitSpawn != null) {
+            player.teleport(waitSpawn);
+        }
+        player.setGameMode(GameMode.ADVENTURE);
+        if (plugin.getLobbyMenuManager() != null) {
+            plugin.getLobbyMenuManager().giveLobbyItems(player);
+        }
+    }
+
+    public void leavePracticeQuest(Player player) {
+        if (gameManager.getCurrentState() != GameState.WAITING) return;
+        ActiveQuest q = getAnyQuestOfPlayer(player);
+        removeActiveQuest(player);
+        player.setHealth(AttributeUtil.getMaxHealth(player));
+        player.setFoodLevel(20);
+        returnToWaitingLobby(player);
+        if (q != null) {
+            player.sendMessage(Component.text("⛅ クエスト練習「" + q.getQuestName() + "」を終了して待機ロビーへ戻りました。", NamedTextColor.YELLOW));
+        } else {
+            player.sendMessage(Component.text("⛅ 待機ロビーへ戻りました。", NamedTextColor.YELLOW));
+        }
+        player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 1.2f);
     }
 
     public void cleanTempQuestItems(Player player) {
@@ -733,7 +847,7 @@ public class QuestManager implements Listener {
         List<ActiveQuest> emptyToAbort = new ArrayList<>();
         for (ActiveQuest aq : activeQuests.values()) {
             if (aq.getParticipants().contains(player.getUniqueId())) {
-                if (aq.isInProgress() && plugin.getInvestigationLedger() != null) {
+                if (aq.isInProgress() && gameManager.getCurrentState() != GameState.WAITING && plugin.getInvestigationLedger() != null) {
                     plugin.getInvestigationLedger().recordQuestEarlyReturn(aq.getQuestName(), player.getUniqueId());
                 }
                 aq.removePlayer(player.getUniqueId());

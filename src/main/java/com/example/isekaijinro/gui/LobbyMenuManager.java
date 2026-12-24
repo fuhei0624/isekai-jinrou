@@ -108,7 +108,7 @@ public class LobbyMenuManager implements Listener {
                         Component.text("右クリック: 元のID (" + player.getName() + ") に戻す", NamedTextColor.GRAY)
                 )));
 
-        inv.setItem(12, makeItem(
+        inv.setItem(11, makeItem(
                 specPref ? Material.SPYGLASS : Material.DIAMOND_SWORD,
                 specPref ? NamedTextColor.GRAY : NamedTextColor.GREEN,
                 "👁 参加 / 観戦モード切替",
@@ -118,7 +118,15 @@ public class LobbyMenuManager implements Listener {
                         Component.text("クリックで 参加 ⇔ 観戦 を切り替え", NamedTextColor.AQUA)
                 )));
 
-        inv.setItem(14, makeItem(Material.FEATHER, NamedTextColor.AQUA,
+        inv.setItem(13, makeItem(Material.IRON_SWORD, NamedTextColor.GOLD,
+                "⚔ クエスト練習（待機中の暇つぶし）",
+                List.of(
+                        Component.text("左クリック: クエスト掲示板を開いて練習出撃！", NamedTextColor.GREEN),
+                        Component.text("右クリック: 練習を中断して待機ロビーへ戻る", NamedTextColor.YELLOW),
+                        Component.text("※練習装備を自動貸与・本番報酬や戦績には影響しません", NamedTextColor.GRAY)
+                )));
+
+        inv.setItem(15, makeItem(Material.FEATHER, NamedTextColor.AQUA,
                 "🏃 天空アスレチック / 待機ロビー",
                 List.of(
                         Component.text("左クリック: アスレチックのスタートへワープ", NamedTextColor.GREEN),
@@ -343,6 +351,19 @@ public class LobbyMenuManager implements Listener {
         } else if (name.contains("参加 / 観戦")) {
             toggleSpectatorMode(player);
             openLobbyMenu(player);
+        } else if (name.contains("クエスト練習")) {
+            player.closeInventory();
+            if (gameManager.getCurrentState() != GameState.WAITING) {
+                player.sendMessage(Component.text("⏳ 試合中は使用できません。", NamedTextColor.GRAY));
+                return;
+            }
+            if (event.isRightClick()) {
+                if (plugin.getQuestManager() != null) {
+                    plugin.getQuestManager().leavePracticeQuest(player);
+                }
+            } else if (plugin.getQuestBoardGUI() != null) {
+                plugin.getQuestBoardGUI().open(player);
+            }
         } else if (name.contains("天空アスレチック")) {
             player.closeInventory();
             if (gameManager.getCurrentState() != GameState.WAITING) {

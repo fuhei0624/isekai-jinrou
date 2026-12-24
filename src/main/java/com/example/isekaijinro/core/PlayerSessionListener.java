@@ -79,7 +79,7 @@ public class PlayerSessionListener implements Listener {
         // 試合進行中に復帰 / 途中参加
         gameManager.syncBossBarForPlayer(player);
         if (pd != null && pd.isParticipating() && pd.isAlive() && !pd.isSpectatorPreferred()) {
-            player.setGameMode(GameMode.SURVIVAL);
+            player.setGameMode(GameMode.ADVENTURE);
             ensureHasItem(player, ItemKeyUtil.SIGNAL_COMPASS, CommunicationManager.createSignalItem(), 8);
             if (plugin.getOpMenuManager() != null) plugin.getOpMenuManager().giveOpItemIfOp(player);
             player.sendMessage(Component.text("🔄 試合に復帰しました！（現在の役職: " + pd.getRole().getDisplayName() + "）", NamedTextColor.GREEN));

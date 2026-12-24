@@ -59,8 +59,7 @@ public class DemonActionManager implements Listener {
             meta.lore(List.of(
                     Component.text("対象を右クリックで闇の一撃を放つ", NamedTextColor.GRAY),
                     Component.text("・周囲7.5mに視認可能な目撃者がいなければ即死", NamedTextColor.RED),
-                    Component.text("・盲目/暗闇状態の敵は目撃者にならない", NamedTextColor.LIGHT_PURPLE),
-                    Component.text("・使用後10秒間、闇のオーラを纏う", NamedTextColor.DARK_PURPLE)
+                    Component.text("・盲目/暗闇状態の敵は目撃者にならない", NamedTextColor.LIGHT_PURPLE)
             ));
             book.setItemMeta(meta);
         }
@@ -151,10 +150,6 @@ public class DemonActionManager implements Listener {
         lastDarkMagicLocation = target.getLocation().clone();
         lastDarkMagicTime = now;
 
-        Location loc = target.getLocation().add(0, 1, 0);
-        target.getWorld().spawnParticle(Particle.SOUL, loc, 30, 0.4, 0.6, 0.4, 0.02);
-        target.getWorld().spawnParticle(Particle.SMOKE, loc, 20, 0.3, 0.5, 0.3, 0.02);
-        target.getWorld().spawnParticle(Particle.SCULK_SOUL, loc, 15, 0.3, 0.5, 0.3, 0.01);
         target.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 60, 0));
         attacker.playSound(attacker.getLocation(), Sound.ENTITY_WITHER_SHOOT, 0.6f, 0.5f);
 
@@ -172,7 +167,6 @@ public class DemonActionManager implements Listener {
                     PlayerData atkData = playerManager.getPlayerData(attacker.getUniqueId());
                     if (atkData != null) atkData.addAssassination();
                     attacker.sendMessage(Component.text("😈 孤立した対象を闇の魔力で暗殺した...", NamedTextColor.DARK_PURPLE));
-                    applyDarkFootprints(attacker);
                 } else {
                     attacker.sendMessage(Component.text("⚠ 対象は復活アイテムで即死を免れた！", NamedTextColor.YELLOW));
                 }
@@ -184,8 +178,6 @@ public class DemonActionManager implements Listener {
             target.sendMessage(Component.text("💥 魔族の闇魔法に襲われた！！", NamedTextColor.RED));
             target.damage(8.0, attacker);
         }
-
-        applyDarkAura(attacker);
     }
 
     private void applyDarkAura(Player attacker) {

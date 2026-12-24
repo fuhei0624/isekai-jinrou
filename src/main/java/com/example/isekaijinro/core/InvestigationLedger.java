@@ -4,8 +4,10 @@ import com.example.isekaijinro.IsekaiJinroPlugin;
 import com.example.isekaijinro.player.PlayerData;
 import com.example.isekaijinro.player.PlayerManager;
 import com.example.isekaijinro.quest.ActiveQuest;
+import net.kyori.adventure.inventory.Book;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -87,7 +89,7 @@ public class InvestigationLedger implements Listener {
 
     private void addEntry(Material icon, NamedTextColor color, String title, String detail) {
         entries.addFirst(new LedgerEntry(formatElapsed(), icon, color, title, detail));
-        while (entries.size() > 20) entries.removeLast();
+        while (entries.size() > 40) entries.removeLast();
     }
 
     public void recordQuestDepart(String questTitle, List<UUID> participantUuids) {
@@ -134,45 +136,76 @@ public class InvestigationLedger implements Listener {
     }
 
     public void openLedgerGUI(Player player) {
-        Inventory inv = Bukkit.createInventory(null, 27, Component.text(GUI_TITLE));
+        player.closeInventory();
+        List<Component> pages = new ArrayList<>();
 
-        if (entries.isEmpty()) {
-            ItemStack empty = new ItemStack(Material.PAPER);
-            ItemMeta meta = empty.getItemMeta();
-            if (meta != null) {
-                meta.displayName(Component.text("記録はまだありません", NamedTextColor.GRAY));
-                meta.lore(List.of(Component.text("クエスト出発・途中離脱・達成・昇格がここに記録されます", NamedTextColor.DARK_GRAY)));
-                empty.setItemMeta(meta);
-            }
-            inv.setItem(13, empty);
+        // 1ページ目：現在出撃中のパーティ＆推理ガイド
+        Component p1 = Component.text("📖 ギルド出撃台帳\n", NamedTextColor.DARK_BLUE, TextDecoration.BOLD)
+                .append(Component.text("━━━━━━━━━━━━\n", NamedTextColor.DARK_GRAY));
+
+        List<ActiveQuest> running = plugin.getQuestManager() != null
+                ? plugin.getQuestManager().getRunningQuests()
+                : Collections.emptyList();
+        p1 = p1.append(Component.text("【現在出撃中】\n", NamedTextColor.DARK_PURPLE, TextDecoration.BOLD));
+        if (running.isEmpty()) {
+            p1 = p1.append(Component.text("出撃中のパーティなし\n\n", NamedTextColor.DARK_GRAY));
         } else {
-            int slot = 0;
-            for (LedgerEntry e : entries) {
-                if (slot >= 18) break;
-                ItemStack item = new ItemStack(e.icon());
-                ItemMeta meta = item.getItemMeta();
-                if (meta != null) {
-                    meta.displayName(Component.text("[" + e.timeStr() + "] " + e.title(), e.color()));
-                    meta.lore(List.of(Component.text(e.detail(), NamedTextColor.GRAY)));
-                    item.setItemMeta(meta);
+            int shown = 0;
+            for (ActiveQuest aq : running) {
+                if (shown >= 3) break;
+                p1 = p1.append(Component.text("▶ " + aq.getQuestName() + "\n", NamedTextColor.DARK_BLUE))
+                        .append(Component.text("  " + joinNames(aq.getParticipants()) + "\n", NamedTextColor.BLACK));
+                shown++;
+            }
+            p1 = p1.append(Component.text("\n"));
+        }
+
+        p1 = p1.append(Component.text("【記録件数】 " + entries.size() + "件\n", NamedTextColor.DARK_GREEN, TextDecoration.BOLD))
+                .append(Component.text("次のページから新しい順\nにアリバイ履歴を確認！\n\n", NamedTextColor.BLACK))
+                .append(Component.text("🔍 推理のコツ:\n", NamedTextColor.DARK_RED, TextDecoration.BOLD))
+                .append(Component.text("出発人数と生還者数の\n違いや途中離脱に注目！", NamedTextColor.DARK_GRAY));
+        pages.add(p1);
+
+        // 2ページ目以降：1ページ3件ずつ見やすく表示
+        if (entries.isEmpty()) {
+            pages.add(Component.text("【アリバイ履歴】\n\n", NamedTextColor.DARK_BLUE, TextDecoration.BOLD)
+                    .append(Component.text("まだ記録はありません。\nクエスト出発・離脱・達成\n・昇格が自動で記録されます。", NamedTextColor.DARK_GRAY)));
+        } else {
+            List<LedgerEntry> list = new ArrayList<>(entries);
+            int perPage = 3;
+            int totalHistoryPages = (int) Math.ceil(list.size() / (double) perPage);
+            for (int i = 0; i < list.size(); i += perPage) {
+                int pageNum = (i / perPage) + 1;
+                Component page = Component.text("アリバイ履歴 (" + pageNum + "/" + totalHistoryPages + ")\n",
+                                NamedTextColor.DARK_BLUE, TextDecoration.BOLD)
+                        .append(Component.text("━━━━━━━━━━━━\n", NamedTextColor.DARK_GRAY));
+                int end = Math.min(i + perPage, list.size());
+                for (int j = i; j < end; j++) {
+                    LedgerEntry e = list.get(j);
+                    NamedTextColor ink = toBookInkColor(e.color());
+                    page = page.append(Component.text("[" + e.timeStr() + "] ", NamedTextColor.DARK_GRAY))
+                            .append(Component.text(e.title() + "\n", ink, TextDecoration.BOLD))
+                            .append(Component.text(" ↳ " + e.detail() + "\n\n", NamedTextColor.BLACK));
                 }
-                inv.setItem(slot++, item);
+                pages.add(page);
             }
         }
 
-        ItemStack info = new ItemStack(Material.BOOK);
-        ItemMeta im = info.getItemMeta();
-        if (im != null) {
-            im.displayName(Component.text("🔍 推理のヒント", NamedTextColor.AQUA));
-            im.lore(List.of(
-                    Component.text("・出発人数と達成時の生還者数を比較しよう！", NamedTextColor.WHITE),
-                    Component.text("・途中離脱や無断単独行動は怪しいサインかも？", NamedTextColor.YELLOW),
-                    Component.text("・遺体樽の現場痕跡(ランク/武器)と照合しよう！", NamedTextColor.GREEN)
-            ));
-            info.setItemMeta(im);
-        }
-        inv.setItem(22, info);
-        player.openInventory(inv);
+        Book book = Book.book(
+                Component.text("ギルド出撃台帳"),
+                Component.text("冒険者ギルド"),
+                pages
+        );
+        player.openBook(book);
+    }
+
+    private NamedTextColor toBookInkColor(NamedTextColor c) {
+        if (c == NamedTextColor.AQUA) return NamedTextColor.DARK_BLUE;
+        if (c == NamedTextColor.GREEN) return NamedTextColor.DARK_GREEN;
+        if (c == NamedTextColor.YELLOW || c == NamedTextColor.GOLD) return NamedTextColor.GOLD;
+        if (c == NamedTextColor.LIGHT_PURPLE) return NamedTextColor.DARK_PURPLE;
+        if (c == NamedTextColor.RED) return NamedTextColor.DARK_RED;
+        return NamedTextColor.BLACK;
     }
 
     @EventHandler
