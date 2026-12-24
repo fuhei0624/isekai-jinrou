@@ -74,8 +74,8 @@ public class DarkMarketManager implements Listener {
     }
 
     public static ItemStack createAlibiForge() {
-        return makeDarkItem(Material.WRITABLE_BOOK, "🎭 アリバイ改ざん書", 4000, ItemKeyUtil.DARK_ALIBI_FORGE,
-                List.of("右クリック: 60秒間、出撃台帳の自分の名前を", "「？？？（不明）」に隠蔽＋偽の帰還ログを記録"));
+        return makeDarkItem(Material.WRITABLE_BOOK, "📝 台本書き換え", 1000, ItemKeyUtil.DARK_ALIBI_FORGE,
+                List.of("右クリック: 出撃台帳から自分が関わる", "最新の履歴を2件分消去する"));
     }
 
     public static ItemStack createDestroyCorpseAsh() {
@@ -103,8 +103,8 @@ public class DarkMarketManager implements Listener {
             return;
         }
         PlayerData pd = playerManager.getPlayerData(player.getUniqueId());
-        if (!player.isOp() && (pd == null || pd.getRole() != Role.DEMON)) {
-            player.sendMessage(Component.text("😈 魔族のみ闇市を利用できます。", NamedTextColor.RED));
+        if (!player.isOp() && (pd == null || (pd.getRole() != Role.DEMON && pd.getRole() != Role.MADMAN))) {
+            player.sendMessage(Component.text("😈 魔族・狂人のみ闇市を利用できます。", NamedTextColor.RED));
             return;
         }
         Inventory inv = Bukkit.createInventory(null, 27, Component.text(GUI_TITLE));
@@ -126,7 +126,7 @@ public class DarkMarketManager implements Listener {
 
         Player player = event.getPlayer();
         PlayerData pd = playerManager.getPlayerData(player.getUniqueId());
-        if (player.isSneaking() && pd != null && pd.getRole() == Role.DEMON) {
+        if (player.isSneaking() && pd != null && (pd.getRole() == Role.DEMON || pd.getRole() == Role.MADMAN)) {
             event.setCancelled(true);
             openDarkMarket(player);
         }
@@ -154,7 +154,7 @@ public class DarkMarketManager implements Listener {
             case ItemKeyUtil.DARK_BLACKOUT -> { price = 5000; give = createBlackoutMist(); }
             case ItemKeyUtil.DARK_BLINK -> { price = 4000; give = createShadowBlink(); }
             case ItemKeyUtil.DARK_FAKE_DIVINATION -> { price = 4500; give = createFakeDivination(); }
-            case ItemKeyUtil.DARK_ALIBI_FORGE -> { price = 4000; give = createAlibiForge(); }
+            case ItemKeyUtil.DARK_ALIBI_FORGE -> { price = 1000; give = createAlibiForge(); }
             case ItemKeyUtil.DARK_DESTROY_CORPSE -> { price = 3500; give = createDestroyCorpseAsh(); }
             default -> { return; }
         }
@@ -267,13 +267,15 @@ public class DarkMarketManager implements Listener {
             player.playSound(dest, Sound.ENTITY_ENDERMAN_TELEPORT, 1f, 1.3f);
         } else if (ItemKeyUtil.DARK_ALIBI_FORGE.equals(id)) {
             event.setCancelled(true);
-            item.setAmount(item.getAmount() - 1);
-            if (plugin.getInvestigationLedger() != null) {
-                plugin.getInvestigationLedger().recordFakeReturn(player.getUniqueId());
-                plugin.getInvestigationLedger().activateAlibiMask(player.getUniqueId(), 60_000L);
+            int erased = plugin.getInvestigationLedger() != null
+                    ? plugin.getInvestigationLedger().eraseLatestEntriesOf(player.getUniqueId(), 2) : 0;
+            if (erased <= 0) {
+                player.sendMessage(Component.text("📝 台帳にあなたの履歴がまだありません。（消費されませんでした）", NamedTextColor.GRAY));
+                return;
             }
+            item.setAmount(item.getAmount() - 1);
             player.playSound(player.getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 1.0f, 0.8f);
-            player.sendMessage(Component.text("🎭 アリバイ改ざん書を発動！偽帰還ログを記録し、60秒間台帳上の名前を「？？？」に隠蔽します！", NamedTextColor.DARK_PURPLE));
+            player.sendMessage(Component.text("📝 台本書き換え！出撃台帳から自分の履歴を " + erased + " 件消し去りました。", NamedTextColor.DARK_PURPLE));
         }
     }
 }

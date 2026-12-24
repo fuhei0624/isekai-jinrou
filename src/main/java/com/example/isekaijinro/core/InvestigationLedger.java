@@ -34,10 +34,16 @@ public class InvestigationLedger implements Listener {
 
     public static final String GUI_TITLE = "📖 ギルド出撃台帳（アリバイ履歴）";
 
-    private record LedgerEntry(String timeStr, Material icon, NamedTextColor color, String title, String detail) {}
+    /** 名前は表示のたびにニックネームを解決する（Supplier）。involved は関係プレイヤー（改ざん書の削除対象判定用）。 */
+    private record LedgerEntry(String timeStr, Material icon, NamedTextColor color,
+                               java.util.function.Supplier<String> titleSup,
+                               java.util.function.Supplier<String> detailSup,
+                               Set<UUID> involved) {
+        String title() { return titleSup.get(); }
+        String detail() { return detailSup.get(); }
+    }
 
     private final Deque<LedgerEntry> entries = new ArrayDeque<>();
-    private final Map<UUID, Long> alibiMaskUntil = new HashMap<>();
     private long matchStartMillis = System.currentTimeMillis();
     private BukkitTask hologramTask;
 
@@ -49,7 +55,6 @@ public class InvestigationLedger implements Listener {
 
     public void reset() {
         entries.clear();
-        alibiMaskUntil.clear();
         matchStartMillis = System.currentTimeMillis();
         updateLiveHologram();
     }
@@ -61,8 +66,21 @@ public class InvestigationLedger implements Listener {
         }
     }
 
-    public void activateAlibiMask(UUID playerUuid, long durationMs) {
-        alibiMaskUntil.put(playerUuid, System.currentTimeMillis() + durationMs);
+    /**
+     * アリバイ改ざん書: 指定プレイヤーが関わる最新の台帳記録を count 件（既定2件）削除する。
+     * @return 実際に削除した件数
+     */
+    public int eraseLatestEntriesOf(UUID playerUuid, int count) {
+        int removed = 0;
+        for (Iterator<LedgerEntry> it = entries.iterator(); it.hasNext() && removed < count; ) {
+            LedgerEntry e = it.next();
+            if (e.involved().contains(playerUuid)) {
+                it.remove();
+                removed++;
+            }
+        }
+        updateLiveHologram();
+        return removed;
     }
 
     private String formatElapsed() {
@@ -71,11 +89,8 @@ public class InvestigationLedger implements Listener {
     }
 
     private String resolveName(UUID uuid) {
-        if (alibiMaskUntil.getOrDefault(uuid, 0L) > System.currentTimeMillis()) {
-            return "？？？（不明）";
-        }
         PlayerData pd = playerManager.getPlayerData(uuid);
-        if (pd != null && pd.getNickname() != null) return pd.getNickname();
+        if (pd != null && pd.getNickname() != null && !pd.getNickname().isBlank()) return pd.getNickname();
         Player p = Bukkit.getPlayer(uuid);
         return p != null ? p.getName() : "不明";
     }
@@ -87,52 +102,52 @@ public class InvestigationLedger implements Listener {
         return String.join(", ", names);
     }
 
-    private void addEntry(Material icon, NamedTextColor color, String title, String detail) {
-        entries.addFirst(new LedgerEntry(formatElapsed(), icon, color, title, detail));
+    private void addEntry(Material icon, NamedTextColor color,
+                          java.util.function.Supplier<String> title,
+                          java.util.function.Supplier<String> detail,
+                          Collection<UUID> involved) {
+        Set<UUID> inv = new HashSet<>();
+        if (involved != null) inv.addAll(involved);
+        entries.addFirst(new LedgerEntry(formatElapsed(), icon, color, title, detail, inv));
         while (entries.size() > 40) entries.removeLast();
     }
 
     public void recordQuestDepart(String questTitle, List<UUID> participantUuids) {
+        List<UUID> members = new ArrayList<>(participantUuids);
         addEntry(Material.COMPASS, NamedTextColor.AQUA,
-                "▶ 出発: " + questTitle,
-                "メンバー: " + joinNames(participantUuids));
+                () -> "▶ 出発: " + questTitle,
+                () -> "メンバー: " + joinNames(members), members);
     }
 
     public void recordQuestLateJoin(String questTitle, UUID playerUuid) {
         addEntry(Material.ENDER_PEARL, NamedTextColor.LIGHT_PURPLE,
-                "⚡ 乱入: " + resolveName(playerUuid),
-                "合流先: " + questTitle);
+                () -> "⚡ 乱入: " + resolveName(playerUuid),
+                () -> "合流先: " + questTitle, List.of(playerUuid));
     }
 
     public void recordQuestEarlyReturn(String questTitle, UUID playerUuid) {
         addEntry(Material.FEATHER, NamedTextColor.YELLOW,
-                "↩ 途中離脱: " + resolveName(playerUuid),
-                "離脱元: " + questTitle);
+                () -> "↩ 途中離脱: " + resolveName(playerUuid),
+                () -> "離脱元: " + questTitle, List.of(playerUuid));
     }
 
     public void recordQuestComplete(String questTitle, List<UUID> survivorUuids) {
+        List<UUID> members = new ArrayList<>(survivorUuids);
         addEntry(Material.EMERALD, NamedTextColor.GREEN,
-                "✅ 達成: " + questTitle,
-                "生還者: " + joinNames(survivorUuids));
+                () -> "✅ 達成: " + questTitle,
+                () -> "生還者: " + joinNames(members), members);
     }
 
     public void recordQuestFail(String questTitle, String reason) {
         addEntry(Material.BARRIER, NamedTextColor.RED,
-                "❌ 失敗: " + questTitle,
-                "理由: " + reason);
+                () -> "❌ 失敗: " + questTitle,
+                () -> "理由: " + reason, List.of());
     }
 
     public void recordRankPromote(UUID playerUuid, String newRank) {
         addEntry(Material.GOLD_INGOT, NamedTextColor.GOLD,
-                "🏅 昇格: " + resolveName(playerUuid),
-                "新ランク: 【" + newRank + "級】");
-    }
-
-    public void recordFakeReturn(UUID playerUuid) {
-        String fakeName = resolveName(playerUuid);
-        addEntry(Material.EMERALD, NamedTextColor.GREEN,
-                "✅ 達成: ギルド巡回任務",
-                "生還者: " + fakeName);
+                () -> "🏅 昇格: " + resolveName(playerUuid),
+                () -> "新ランク: 【" + newRank + "級】", List.of(playerUuid));
     }
 
     public void openLedgerGUI(Player player) {

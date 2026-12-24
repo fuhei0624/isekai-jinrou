@@ -100,7 +100,7 @@ public class ShopManager implements Listener {
                     return;
                 }
                 PlayerData pd = playerManager.getPlayerData(player.getUniqueId());
-                if (player.isSneaking() && pd != null && pd.getRole() == Role.DEMON) {
+                if (player.isSneaking() && pd != null && (pd.getRole() == Role.DEMON || pd.getRole() == Role.MADMAN)) {
                     return; // DarkMarketManager が担当
                 }
                 event.setCancelled(true);
