@@ -164,6 +164,7 @@ public class ArenaBuilder {
         if (plugin.getDeathManager() != null) {
             plugin.getDeathManager().clearAllBarrels();
         }
+        clearOldStructures();
         World world = admin.getWorld();
         int baseX = admin.getLocation().getBlockX();
         int baseY = 180;
@@ -191,6 +192,53 @@ public class ArenaBuilder {
         Location spawnDest = waitingLobbySpawn != null ? waitingLobbySpawn : lobbySpawn;
         world.setSpawnLocation(spawnDest.getBlockX(), spawnDest.getBlockY(), spawnDest.getBlockZ());
         admin.teleport(spawnDest);
+    }
+
+    /**
+     * ワールド一発建築の再実行時に、以前建築した待機ロビー・ギルド広場・全アリーナ・魔王の玉座とNPC/ホログラムを撤去する。
+     */
+    private void clearOldStructures() {
+        if (waitingLobbySpawn != null && waitingLobbySpawn.getWorld() != null) {
+            World w = waitingLobbySpawn.getWorld();
+            int cx = waitingLobbySpawn.getBlockX();
+            int baseY = waitingLobbySpawn.getBlockY() - 1;
+            int cz = waitingLobbySpawn.getBlockZ() - 8;
+            clearVolume(w, cx, baseY, cz, 40, -16, 38);
+            removeDisplaysAndNpcs(w, cx, baseY + 10, cz, 44, 34);
+        }
+        if (lobbySpawn != null && lobbySpawn.getWorld() != null) {
+            World w = lobbySpawn.getWorld();
+            int cx = lobbySpawn.getBlockX();
+            int baseY = lobbySpawn.getBlockY() - 1;
+            int cz = lobbySpawn.getBlockZ() - 6;
+            clearVolume(w, cx, baseY, cz, 26, -4, 30);
+            removeDisplaysAndNpcs(w, cx, baseY + 8, cz, 32, 26);
+        }
+        for (Map.Entry<ArenaType, List<ArenaSlot>> entry : arenaSlots.entrySet()) {
+            ArenaType t = entry.getKey();
+            if (t == ArenaType.WAITING_LOBBY || t == ArenaType.GUILD_LOBBY) continue;
+            int half = (t == ArenaType.DEMON_LORD_THRONE) ? 28 : 24;
+            int maxY = (t == ArenaType.DEMON_LORD_THRONE) ? 28 : 20;
+            for (ArenaSlot slot : entry.getValue()) {
+                Location c = slot.center();
+                if (c == null || c.getWorld() == null) continue;
+                clearVolume(c.getWorld(), c.getBlockX(), c.getBlockY() - 1, c.getBlockZ(), half, -4, maxY);
+                removeDisplaysAndNpcs(c.getWorld(), c.getBlockX(), c.getBlockY() + 6, c.getBlockZ(), half + 4, maxY);
+            }
+        }
+    }
+
+    private void removeDisplaysAndNpcs(World w, int cx, int cy, int cz, double rx, double ry) {
+        for (Entity e : w.getNearbyEntities(new Location(w, cx + 0.5, cy, cz + 0.5), rx, ry, rx)) {
+            if (e instanceof TextDisplay) {
+                e.remove();
+            } else if (e instanceof Villager v && v.customName() != null) {
+                String n = PlainTextComponentSerializer.plainText().serialize(v.customName());
+                if (n.equals("ギルド装備屋") || n.equals("ギルド係員") || n.equals("ギルド鑑定士")) {
+                    v.remove();
+                }
+            }
+        }
     }
 
     private void setBlock(World w, int x, int y, int z, Material mat) {

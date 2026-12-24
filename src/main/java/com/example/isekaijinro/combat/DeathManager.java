@@ -154,9 +154,9 @@ public class DeathManager implements Listener {
             attacker.sendActionBar(Component.text("🛡 開始保護タイム中は攻撃できません", NamedTextColor.AQUA));
             return;
         }
-        if (arenaBuilder.isInLobbySafeZone(victim.getLocation()) || arenaBuilder.isInLobbySafeZone(attacker.getLocation())) {
+        if (arenaBuilder.isInWaitingLobby(victim.getLocation()) || arenaBuilder.isInWaitingLobby(attacker.getLocation())) {
             event.setCancelled(true);
-            attacker.sendActionBar(Component.text("🛡 ギルド広場（安全地帯）では攻撃できません", NamedTextColor.AQUA));
+            attacker.sendActionBar(Component.text("🛡 待機ロビーでは攻撃できません", NamedTextColor.AQUA));
         }
     }
 

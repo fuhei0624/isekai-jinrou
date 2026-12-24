@@ -247,8 +247,7 @@ public class ArtifactManager implements Listener {
         String targetDisplay = targetData.getNickname() != null ? targetData.getNickname() : target.getName();
         String resultText = "「" + targetDisplay + "」の役職は 【" + roleName + "】";
 
-        player.sendMessage(Component.text("🔮 占い結果: " + resultText + " です！", roleColor)
-                .append(commManager.createShareButton(player.getUniqueId(), "占い結果: " + resultText, "[📢 占い結果を全体に共有]")));
+        player.sendMessage(Component.text("🔮 占い結果: " + resultText + " です！（合図コンパスで仲間に伝えよう）", roleColor));
     }
 
     @EventHandler

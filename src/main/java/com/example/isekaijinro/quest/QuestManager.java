@@ -54,6 +54,7 @@ public class QuestManager implements Listener {
     private final Map<Integer, List<Location>> questTargetSpawns = new HashMap<>();
     private final Map<UUID, Location> spawnedQuestMobs = new HashMap<>();
     private final Map<Location, BukkitTask> pendingCountdowns = new HashMap<>();
+    private final Map<UUID, BukkitTask> pendingLateJoinTasks = new HashMap<>();
     private final Map<UUID, BossBar> activeBossBars = new HashMap<>();
     private final Map<String, Location> occupiedArenaSlots = new HashMap<>();
     private final Map<Location, Integer> questAssignedSlot = new HashMap<>();
@@ -174,6 +175,10 @@ public class QuestManager implements Listener {
         } else if (plugin.getWaitingParkourManager() != null) {
             plugin.getWaitingParkourManager().cancelParkour(player);
         }
+        if (pendingLateJoinTasks.containsKey(player.getUniqueId())) {
+            player.sendMessage(Component.text("⏳ すでにクエスト出発カウントダウン中です！", NamedTextColor.YELLOW));
+            return;
+        }
         ActiveQuest alreadyJoined = getAnyQuestOfPlayer(player);
         if (alreadyJoined != null) {
             if (alreadyJoined.getQuestId() == qData.id && !alreadyJoined.isInProgress()) {
@@ -204,20 +209,43 @@ public class QuestManager implements Listener {
 
         if (aq.isInProgress()) {
             player.sendMessage(Component.text(
-                    (isPractice ? "🧪 練習クエスト「" : "進行中のクエスト「") + qData.title + "」に乱入しました！",
+                    (isPractice ? "🧪 練習クエスト「" : "進行中のクエスト「") + qData.title + "」への合流を受注しました！8秒後に出発します。",
                     NamedTextColor.LIGHT_PURPLE));
-            if (isPractice) {
-                givePracticeGear(player);
-            }
-            if (qData.type != QuestType.COLLAPSE_RUN) {
-                int slotIdx = questAssignedSlot.getOrDefault(vLoc, 0);
-                Location teleportLoc = resolvePlayerSpawn(qData, slotIdx);
-                if (teleportLoc != null) player.teleport(teleportLoc);
-            }
-            gimmickEngine.onLateJoin(player, aq);
-            if (!isPractice && plugin.getInvestigationLedger() != null) {
-                plugin.getInvestigationLedger().recordQuestLateJoin(qData.title, player.getUniqueId());
-            }
+            final boolean practiceSnap = isPractice;
+            BukkitTask lateTask = new BukkitRunnable() {
+                int countdown = 8;
+
+                @Override
+                public void run() {
+                    if (!player.isOnline() || player.getGameMode() == GameMode.SPECTATOR
+                            || !activeQuests.containsKey(vLoc) || !aq.isInProgress()) {
+                        pendingLateJoinTasks.remove(player.getUniqueId());
+                        aq.removePlayer(player.getUniqueId());
+                        cancel();
+                        return;
+                    }
+                    if (countdown > 0) {
+                        player.sendActionBar(Component.text("出発まで... " + countdown + "秒", NamedTextColor.YELLOW));
+                        countdown--;
+                    } else {
+                        pendingLateJoinTasks.remove(player.getUniqueId());
+                        if (practiceSnap) {
+                            givePracticeGear(player);
+                        }
+                        if (qData.type != QuestType.COLLAPSE_RUN) {
+                            int slotIdx = questAssignedSlot.getOrDefault(vLoc, 0);
+                            Location teleportLoc = resolvePlayerSpawn(qData, slotIdx);
+                            if (teleportLoc != null) player.teleport(teleportLoc);
+                        }
+                        gimmickEngine.onLateJoin(player, aq);
+                        if (!practiceSnap && plugin.getInvestigationLedger() != null) {
+                            plugin.getInvestigationLedger().recordQuestLateJoin(qData.title, player.getUniqueId());
+                        }
+                        cancel();
+                    }
+                }
+            }.runTaskTimer(plugin, 0L, 20L);
+            pendingLateJoinTasks.put(player.getUniqueId(), lateTask);
             return;
         }
 
@@ -880,6 +908,8 @@ public class QuestManager implements Listener {
     }
 
     public void removeActiveQuest(Player player) {
+        BukkitTask lt = pendingLateJoinTasks.remove(player.getUniqueId());
+        if (lt != null) lt.cancel();
         cleanTempQuestItems(player);
         List<ActiveQuest> emptyToAbort = new ArrayList<>();
         for (ActiveQuest aq : activeQuests.values()) {
@@ -976,6 +1006,8 @@ public class QuestManager implements Listener {
         spawnedQuestMobs.clear();
         for (BukkitTask t : pendingCountdowns.values()) t.cancel();
         pendingCountdowns.clear();
+        for (BukkitTask t : pendingLateJoinTasks.values()) t.cancel();
+        pendingLateJoinTasks.clear();
         activeQuests.clear();
         occupiedArenaSlots.clear();
         questAssignedSlot.clear();

@@ -70,7 +70,7 @@ public class DarkMarketManager implements Listener {
 
     public static ItemStack createFakeDivination() {
         return makeDarkItem(Material.FLOWER_BANNER_PATTERN, "🎭 偽の占い巻物", 4500, ItemKeyUtil.DARK_FAKE_DIVINATION,
-                List.of("対象を右クリックで「冒険者」と表示する偽の占い結果と", "全体共有ボタンを生成する"));
+                List.of("対象を右クリックで「冒険者」と表示する偽の占い結果を生成する"));
     }
 
     public static ItemStack createAlibiForge() {
@@ -191,8 +191,7 @@ public class DarkMarketManager implements Listener {
         String resultText = "「" + targetName + "」の役職は 【冒険者】";
 
         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
-        player.sendMessage(Component.text("🎭 偽占い生成: " + resultText + " です！", NamedTextColor.GREEN)
-                .append(commManager.createShareButton(player.getUniqueId(), "占い結果: " + resultText, "[📢 占い結果を全体に共有]")));
+        player.sendMessage(Component.text("🎭 偽占い生成: " + resultText + " です！", NamedTextColor.GREEN));
     }
 
     @EventHandler

@@ -72,11 +72,6 @@ public class ScoreboardManager {
             roleStr = data.getRole().getDisplayName();
         }
 
-        int aliveCount = 0;
-        for (PlayerData d : playerManager.getParticipatingPlayers()) {
-            if (d.isAlive()) aliveCount++;
-        }
-
         int current = data.getContributionPoints();
         int target = data.getTargetPoints();
         String pointStr;
@@ -96,8 +91,7 @@ public class ScoreboardManager {
                 "🏅 ランク: " + data.getRank(),
                 pointStr,
                 "  ",
-                "📈 魔王ゲージ: " + gm.getGuildGaugePercent() + "%",
-                "👥 生存者: " + aliveCount + "人"
+                "📈 魔王ゲージ: " + gm.getGuildGaugePercent() + "%"
         );
 
         UUID uid = player.getUniqueId();
