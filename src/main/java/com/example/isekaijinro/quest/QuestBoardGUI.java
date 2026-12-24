@@ -159,18 +159,29 @@ public class QuestBoardGUI implements Listener {
     }
 
     public void open(Player player, int page) {
-        if (currentBoardQuests.isEmpty()) {
-            refreshBoardQuests(gameManager.getDailyRank(), gameManager.getCurrentState() == GameState.NIGHT);
+        boolean isWaiting = gameManager.getCurrentState() == GameState.WAITING;
+        List<QuestRegistry.QuestData> displayQuests;
+        if (isWaiting) {
+            displayQuests = new ArrayList<>(QuestRegistry.getAllQuests());
+            displayQuests.sort(Comparator
+                    .comparing((QuestRegistry.QuestData q) -> q.nightOnly)
+                    .thenComparingInt(q -> rankOrder(q.rank))
+                    .thenComparingInt(q -> q.id));
+        } else {
+            if (currentBoardQuests.isEmpty()) {
+                refreshBoardQuests(gameManager.getDailyRank(), gameManager.getCurrentState() == GameState.NIGHT);
+            }
+            displayQuests = currentBoardQuests;
         }
 
         int perPage = BOARD_SLOTS.length;
-        int maxPage = Math.max(0, (currentBoardQuests.size() - 1) / perPage);
+        int maxPage = Math.max(0, (displayQuests.size() - 1) / perPage);
         int safePage = Math.max(0, Math.min(page, maxPage));
         playerPage.put(player.getUniqueId(), safePage);
 
         Inventory inv = Bukkit.createInventory(null, 54, Component.text(GUI_TITLE));
         boolean isRaid = gameManager.getCurrentState() == GameState.RAID;
-        boolean isInvasion = !isRaid && plugin.getWorldInvasionManager() != null && plugin.getWorldInvasionManager().isActive();
+        boolean isInvasion = !isRaid && !isWaiting && plugin.getWorldInvasionManager() != null && plugin.getWorldInvasionManager().isActive();
 
         if (isRaid) {
             ItemStack frame = createNavButton(Material.RED_STAINED_GLASS_PANE, NamedTextColor.DARK_RED, " ", "魔王レイド決戦中");
@@ -207,10 +218,10 @@ public class QuestBoardGUI implements Listener {
             inv.setItem(22, invBtn);
         } else {
             int start = safePage * perPage;
-            int end = Math.min(start + perPage, currentBoardQuests.size());
+            int end = Math.min(start + perPage, displayQuests.size());
 
             for (int i = start; i < end; i++) {
-                QuestRegistry.QuestData q = currentBoardQuests.get(i);
+                QuestRegistry.QuestData q = displayQuests.get(i);
                 inv.setItem(BOARD_SLOTS[i - start], createQuestIcon(q));
             }
 
@@ -238,13 +249,12 @@ public class QuestBoardGUI implements Listener {
         ItemMeta im = info.getItemMeta();
         if (im != null) {
             im.displayName(Component.text("💡 遊び方ガイド", NamedTextColor.GREEN));
-            boolean isWaiting = gameManager.getCurrentState() == GameState.WAITING;
             String phaseText = isInvasion
                     ? "🚨 突発襲撃発生中！"
                     : switch (gameManager.getCurrentState()) {
                 case NIGHT -> "🌙 夜(夜クエ解放)";
                 case RAID -> "⚔ 魔王レイド決戦中！";
-                case WAITING -> "🧪 待機中（クエスト練習モード）";
+                case WAITING -> "🧪 待機中（全" + displayQuests.size() + "種クエスト練習モード）";
                 default -> "☀ 昼";
             };
             long cdSec = isWaiting ? 0L : questManager.getRemainingQuestCooldownSeconds(player.getUniqueId());
@@ -253,9 +263,11 @@ public class QuestBoardGUI implements Listener {
                             ? "クリックで練習クエストへ出発！（練習装備を自動貸与・報酬なし）"
                             : "クエストクリックで8秒後に出発！(同時受注は1つまで)", NamedTextColor.WHITE),
                     Component.text(isWaiting
-                            ? "途中終了は参加者メニューの「クエスト練習」を右クリック！"
+                            ? "右下の矢印で全" + displayQuests.size() + "種切替・中断はメニュー右クリック！"
                             : "完了したクエストは次の日まで再受注不可・終了後15秒クールダウン", NamedTextColor.YELLOW),
-                    Component.text("掲示中: " + currentBoardQuests.size() + "件（1日単位で更新・人数に合わせて自動調整）", NamedTextColor.AQUA),
+                    Component.text(isWaiting
+                            ? "全" + displayQuests.size() + "種（全ギミック＆夜クエスト含む）を自由に練習可能！"
+                            : "掲示中: " + displayQuests.size() + "件（1日単位で更新・人数に合わせて自動調整）", NamedTextColor.AQUA),
                     Component.text("現在フェーズ: " + phaseText
                             + "  |  表示: " + (safePage + 1) + "/" + (maxPage + 1) + "頁", NamedTextColor.GRAY)
             ));

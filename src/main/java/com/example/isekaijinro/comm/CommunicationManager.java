@@ -396,7 +396,7 @@ public class CommunicationManager implements Listener {
                 msg = "👑 [決戦] " + sender + ": 「全員集合しよう！」 " + coords;
             }
 
-            broadcastSignal(msg, NamedTextColor.YELLOW, sound);
+            broadcastSignal(player, msg, NamedTextColor.YELLOW, sound);
             return;
         }
 
@@ -423,18 +423,62 @@ public class CommunicationManager implements Listener {
 
         String sender = getDisplayName(player);
         if (mode.contains("怪しい")) {
-            broadcastSignal("😈 [警戒] " + sender + ": 「" + itemName + " が怪しい / 魔族だ！」", NamedTextColor.RED, Sound.ENTITY_VILLAGER_NO);
+            broadcastSignal(player, "😈 [警戒] " + sender + ": 「" + itemName + " が怪しい / 魔族だ！」", NamedTextColor.RED, Sound.ENTITY_VILLAGER_NO);
         } else if (mode.contains("白")) {
-            broadcastSignal("✨ [白確] " + sender + ": 「" + itemName + " は白（冒険者）だ！」", NamedTextColor.GREEN, Sound.ENTITY_PLAYER_LEVELUP);
+            broadcastSignal(player, "✨ [白確] " + sender + ": 「" + itemName + " は白（冒険者）だ！」", NamedTextColor.GREEN, Sound.ENTITY_PLAYER_LEVELUP);
         } else {
-            broadcastSignal("🤝 [アリバイ] " + sender + ": 「" + itemName + " と一緒にクエストにいた！」", NamedTextColor.AQUA, Sound.BLOCK_NOTE_BLOCK_CHIME);
+            broadcastSignal(player, "🤝 [アリバイ] " + sender + ": 「" + itemName + " と一緒にクエストにいた！」", NamedTextColor.AQUA, Sound.BLOCK_NOTE_BLOCK_CHIME);
         }
     }
 
-    private void broadcastSignal(String msg, NamedTextColor color, Sound sound) {
+    /**
+     * 送信者と同じエリア（同じクエスト内 / ロビー内 / 同じ戦闘アリーナ内）にいるプレイヤーだけに
+     * クイックチャットを届ける（別クエストやロビーへ貫通させない）。
+     */
+    private void broadcastSignal(Player sender, String msg, NamedTextColor color, Sound sound) {
+        var qm = plugin.getQuestManager();
+        var ab = plugin.getArenaBuilder();
+        var senderQuest = (qm != null) ? qm.getQuestOfPlayer(sender) : null;
+        boolean senderInLobby = (senderQuest == null) && (ab != null) && ab.isInLobbySafeZone(sender.getLocation());
+        Location senderLoc = sender.getLocation();
+
+        String zoneLabel;
+        if (senderQuest != null) {
+            zoneLabel = "[クエスト内] ";
+        } else if (senderInLobby) {
+            zoneLabel = "[ロビー] ";
+        } else if (plugin.getGameManager() != null
+                && plugin.getGameManager().getCurrentState() == com.example.isekaijinro.core.GameState.RAID) {
+            zoneLabel = "[魔王戦] ";
+        } else {
+            zoneLabel = "[付近] ";
+        }
+
+        Component line = Component.text(zoneLabel, NamedTextColor.GRAY).append(Component.text(msg, color));
+
         for (Player p : Bukkit.getOnlinePlayers()) {
-            p.sendMessage(Component.text(msg, color));
-            p.playSound(p.getLocation(), sound, 0.8f, 1.2f);
+            boolean deliver = false;
+            if (p.equals(sender)) {
+                deliver = true;
+            } else if (p.getGameMode() == GameMode.SPECTATOR) {
+                deliver = p.getWorld().equals(senderLoc.getWorld())
+                        && p.getLocation().distanceSquared(senderLoc) <= 55.0 * 55.0;
+            } else if (senderQuest != null) {
+                deliver = senderQuest.getParticipants().contains(p.getUniqueId());
+            } else if (senderInLobby) {
+                var targetQuest = (qm != null) ? qm.getQuestOfPlayer(p) : null;
+                deliver = (targetQuest == null) && (ab != null) && ab.isInLobbySafeZone(p.getLocation());
+            } else {
+                var targetQuest = (qm != null) ? qm.getQuestOfPlayer(p) : null;
+                boolean targetInLobby = (ab != null) && ab.isInLobbySafeZone(p.getLocation());
+                deliver = (targetQuest == null) && !targetInLobby
+                        && p.getWorld().equals(senderLoc.getWorld())
+                        && p.getLocation().distanceSquared(senderLoc) <= 50.0 * 50.0;
+            }
+            if (deliver) {
+                p.sendMessage(line);
+                p.playSound(p.getLocation(), sound, 0.8f, 1.2f);
+            }
         }
     }
 
