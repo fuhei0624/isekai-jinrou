@@ -2,6 +2,7 @@ package com.example.isekaijinro;
 
 import com.example.isekaijinro.combat.DeathManager;
 import com.example.isekaijinro.comm.CommunicationManager;
+import com.example.isekaijinro.comm.DiscordVcBridge;
 import com.example.isekaijinro.comm.SpectatorCompassManager;
 import com.example.isekaijinro.core.DemonLordRaidManager;
 import com.example.isekaijinro.core.GameManager;
