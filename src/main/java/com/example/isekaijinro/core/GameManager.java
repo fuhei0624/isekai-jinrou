@@ -94,6 +94,7 @@ public class GameManager {
         }
 
         cleanupActiveSystems();
+        clearStageDebris();
         if (plugin.getWaitingParkourManager() != null) plugin.getWaitingParkourManager().resetAll();
         playerManager.resetAll();
 
@@ -129,6 +130,9 @@ public class GameManager {
                 continue;
             }
             p.setGameMode(GameMode.ADVENTURE);
+            p.getInventory().clear();
+            p.setLevel(0);
+            p.setExp(0f);
             AttributeUtil.setMaxHealth(p, 20.0);
             p.setHealth(20.0);
             p.setFoodLevel(20);
@@ -402,27 +406,60 @@ public class GameManager {
             @Override
             public void run() {
                 currentDay = 1;
-                playerManager.resetAll();
+                try { playerManager.resetAll(); } catch (Exception ex) { plugin.getLogger().warning("resetAll失敗: " + ex.getMessage()); }
+                clearStageDebris();
                 Location waiting = plugin.getArenaBuilder() != null ? plugin.getArenaBuilder().getWaitingLobbySpawn() : null;
+                if (waiting == null && plugin.getArenaBuilder() != null) waiting = plugin.getArenaBuilder().getLobbySpawn();
+                final Location dest = waiting;
                 for (Player p : Bukkit.getOnlinePlayers()) {
-                    for (var effect : p.getActivePotionEffects()) {
-                        p.removePotionEffect(effect.getType());
+                    try {
+                        for (var effect : p.getActivePotionEffects()) {
+                            p.removePotionEffect(effect.getType());
+                        }
+                        p.sendMessage(Component.text("新しいゲームの受付を開始します！待機ロビーでアスレチックや準備をお楽しみください。", NamedTextColor.AQUA));
+                        PlayerData pd = playerManager.getPlayerData(p.getUniqueId());
+                        if (dest != null) {
+                            p.setFallDistance(0f);
+                            p.teleport(dest);
+                        }
+                        if (pd != null && pd.isSpectatorPreferred()) {
+                            p.setGameMode(GameMode.SPECTATOR);
+                            p.getInventory().setItem(1, SpectatorCompassManager.createSpectatorCompass());
+                        } else {
+                            p.setGameMode(GameMode.ADVENTURE);
+                        }
+                        AttributeUtil.setMaxHealth(p, 20.0);
+                        p.setHealth(20.0);
+                        p.setFoodLevel(20);
+                        if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(p);
+                        final Player target = p;
+                        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                            if (target.isOnline() && dest != null && currentState == GameState.WAITING) {
+                                target.setFallDistance(0f);
+                                target.teleport(dest);
+                            }
+                        }, 10L);
+                    } catch (Exception ex) {
+                        plugin.getLogger().warning("ロビー帰還処理失敗(" + p.getName() + "): " + ex.getMessage());
                     }
-                    p.sendMessage(Component.text("新しいゲームの受付を開始します！待機ロビーでアスレチックや準備をお楽しみください。", NamedTextColor.AQUA));
-                    PlayerData pd = playerManager.getPlayerData(p.getUniqueId());
-                    if (pd != null && pd.isSpectatorPreferred()) {
-                        p.setGameMode(GameMode.SPECTATOR);
-                        p.getInventory().setItem(1, SpectatorCompassManager.createSpectatorCompass());
-                    } else {
-                        p.setGameMode(GameMode.ADVENTURE);
-                    }
-                    p.setHealth(AttributeUtil.getMaxHealth(p));
-                    p.setFoodLevel(20);
-                    if (plugin.getLobbyMenuManager() != null) plugin.getLobbyMenuManager().giveLobbyItems(p);
-                    if (waiting != null) p.teleport(waiting);
                 }
             }
-        }.runTaskLater(plugin, 160L);
+        }.runTaskLater(plugin, 100L);
+    }
+
+    /**
+     * ステージに落ちている残骸（ドロップアイテム・経験値オーブ・矢）を一掃する。
+     */
+    public void clearStageDebris() {
+        for (org.bukkit.World w : Bukkit.getWorlds()) {
+            for (org.bukkit.entity.Entity e : w.getEntities()) {
+                if (e instanceof org.bukkit.entity.Item
+                        || e instanceof org.bukkit.entity.ExperienceOrb
+                        || e instanceof org.bukkit.entity.AbstractArrow) {
+                    e.remove();
+                }
+            }
+        }
     }
 
     public void resetDemonMagicBooks() {

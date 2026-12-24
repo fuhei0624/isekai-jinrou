@@ -74,7 +74,7 @@ public class DarkMarketManager implements Listener {
     }
 
     public static ItemStack createAlibiForge() {
-        return makeDarkItem(Material.WRITABLE_BOOK, "📝 台本書き換え", 1000, ItemKeyUtil.DARK_ALIBI_FORGE,
+        return makeDarkItem(Material.WRITABLE_BOOK, "🎭 アリバイ改ざん書", 1000, ItemKeyUtil.DARK_ALIBI_FORGE,
                 List.of("右クリック: 出撃台帳から自分が関わる", "最新の履歴を2件分消去する"));
     }
 
@@ -275,7 +275,7 @@ public class DarkMarketManager implements Listener {
             }
             item.setAmount(item.getAmount() - 1);
             player.playSound(player.getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 1.0f, 0.8f);
-            player.sendMessage(Component.text("📝 台本書き換え！出撃台帳から自分の履歴を " + erased + " 件消し去りました。", NamedTextColor.DARK_PURPLE));
+            player.sendMessage(Component.text("🎭 アリバイ改ざん書！出撃台帳から自分の履歴を " + erased + " 件消し去りました。", NamedTextColor.DARK_PURPLE));
         }
     }
 }
