@@ -95,6 +95,7 @@ public class OpMenuManager implements Listener {
         inv.setItem(13, createItem(Material.ENDER_PEARL, "ギルド広場にワープ", "ギルド広場（試合舞台）へ即時移動"));
         inv.setItem(14, createItem(Material.NAME_TAG, "表示名（ニックネーム）変更", "チャット入力で表示名を変更"));
         inv.setItem(15, createItem(Material.FEATHER, "待機ロビーにワープ", "天空の待機ロビー（アスレチック会場）へ移動"));
+        inv.setItem(16, createItem(Material.RECOVERY_COMPASS, "🔄 プラグイン無停止アップデート", "再起動・切断なしでGitHub最新版を即時反映"));
 
         inv.setItem(19, createItem(Material.EMERALD, "エメラルドを追加", "クリックで金額選択へ"));
         inv.setItem(20, createItem(Material.EXPERIENCE_BOTTLE, "貢献度を追加", "クリックでポイント選択へ"));
@@ -251,6 +252,9 @@ public class OpMenuManager implements Listener {
                     player.teleport(waitLoc);
                     player.sendMessage(Component.text("⛅ 天空の待機ロビーへワープしました。", NamedTextColor.AQUA));
                 }
+            } else if (itemName.contains("プラグイン無停止アップデート")) {
+                player.closeInventory();
+                plugin.downloadAndHotReloadFromGitHub(player);
             } else if (itemName.contains("表示名")) {
                 plugin.getLobbyMenuManager().promptNicknameChange(player);
             } else if (itemName.contains("エメラルドを追加")) {

@@ -5,6 +5,7 @@ import com.example.isekaijinro.comm.CommunicationManager;
 import com.example.isekaijinro.comm.SpectatorCompassManager;
 import com.example.isekaijinro.core.DemonLordRaidManager;
 import com.example.isekaijinro.core.GameManager;
+import com.example.isekaijinro.core.GameState;
 import com.example.isekaijinro.core.InvestigationLedger;
 import com.example.isekaijinro.core.PlayerSessionListener;
 import com.example.isekaijinro.core.RoomManager;
@@ -39,11 +40,23 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Sound;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Villager;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitRunnable;
+
+import java.io.File;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 
 public class IsekaiJinroPlugin extends JavaPlugin {
 
@@ -70,6 +83,12 @@ public class IsekaiJinroPlugin extends JavaPlugin {
     private ArtifactManager artifactManager;
     private LegendaryWeaponManager legendaryWeaponManager;
     private MadmanActionManager madmanActionManager;
+
+    private static final String LATEST_RELEASE_JAR_URL =
+            "https://github.com/fuhei0624/isekai-jinrou/releases/latest/download/IsekaiJinro.jar";
+    private volatile boolean updateDownloading = false;
+    private long lastHandledUpdateMtime = -1L;
+    private long lastNotifiedPendingMtime = -1L;
 
     @Override
     public void onEnable() {
@@ -144,6 +163,8 @@ public class IsekaiJinroPlugin extends JavaPlugin {
             if (getCommand(c) != null) getCommand(c).setExecutor(this::onAnyCommand);
         }
 
+        boolean wasHotReload = !Bukkit.getOnlinePlayers().isEmpty();
+        String ver = getPluginMeta().getVersion();
         for (Player p : Bukkit.getOnlinePlayers()) {
             playerManager.addPlayer(p);
             PlayerData pd = playerManager.getPlayerData(p.getUniqueId());
@@ -151,13 +172,22 @@ public class IsekaiJinroPlugin extends JavaPlugin {
                 p.setGameMode(GameMode.ADVENTURE);
             }
             lobbyMenuManager.giveLobbyItems(p);
+            if (wasHotReload) {
+                p.sendMessage(Component.text("✅ プラグインを v" + ver + " に無停止更新しました！（再接続不要）", NamedTextColor.GREEN));
+                p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.3f);
+            }
         }
 
-        getLogger().info("異世界冒険者×人狼 v2.6.3 プラグインが有効になりました！");
+        startAutoUpdateWatcher();
+        getLogger().info("異世界冒険者×人狼 v" + ver + " プラグインが有効になりました！");
     }
 
     @Override
     public void onDisable() {
+        if (gameManager != null) {
+            gameManager.getTimeManager().stopTimerSilent();
+            gameManager.removeGuildGaugeBar();
+        }
         if (questManager != null) questManager.resetAllQuests();
         if (demonLordRaidManager != null) demonLordRaidManager.cleanup();
         if (deathManager != null) deathManager.clearAllBarrels();
@@ -168,6 +198,115 @@ public class IsekaiJinroPlugin extends JavaPlugin {
         if (waitingParkourManager != null) waitingParkourManager.shutdown();
         if (investigationLedger != null) investigationLedger.shutdown();
         getLogger().info("異世界冒険者×人狼 プラグインが無効になりました。");
+    }
+
+    /**
+     * plugins/update/IsekaiJinro.jar に新しいJARが配置されたら自動検知し、
+     * 待機中(WAITING)ならサーバー再起動なしで即座にホットリロードする。
+     */
+    private void startAutoUpdateWatcher() {
+        new BukkitRunnable() {
+            @Override
+            public void run() {
+                if (updateDownloading) return;
+                File updateJar = new File("plugins/update/IsekaiJinro.jar");
+                if (!updateJar.isFile() || updateJar.length() < 100_000L) return;
+                long mtime = updateJar.lastModified();
+                if (mtime <= 0L || mtime == lastHandledUpdateMtime) return;
+                // 書き込み完了を待つ（更新から1.5秒以上経過していることを確認）
+                if (System.currentTimeMillis() - mtime < 1500L) return;
+
+                if (gameManager != null && gameManager.getCurrentState() != GameState.WAITING) {
+                    if (lastNotifiedPendingMtime != mtime) {
+                        lastNotifiedPendingMtime = mtime;
+                        for (Player p : Bukkit.getOnlinePlayers()) {
+                            if (p.isOp()) {
+                                p.sendMessage(Component.text("📦 新しいプラグイン更新を検知しました！試合終了後に自動で無停止反映されます（主催者メニューから即時反映も可能）", NamedTextColor.AQUA));
+                            }
+                        }
+                    }
+                    return;
+                }
+
+                lastHandledUpdateMtime = mtime;
+                triggerHotReload("自動検知アップデート");
+            }
+        }.runTaskTimer(this, 60L, 60L);
+    }
+
+    /**
+     * GitHub Releases から最新の IsekaiJinro.jar を非同期取得し、再起動なしでホットリロードする。
+     */
+    public void downloadAndHotReloadFromGitHub(Player initiator) {
+        if (updateDownloading) {
+            if (initiator != null) {
+                initiator.sendMessage(Component.text("⏳ 現在アップデートを取得中です...", NamedTextColor.YELLOW));
+            }
+            return;
+        }
+        updateDownloading = true;
+        if (initiator != null) {
+            initiator.sendMessage(Component.text("🌐 GitHub Releases から最新プラグインを取得中（サーバー再起動なしで反映します）...", NamedTextColor.AQUA));
+        }
+
+        try {
+            Path updateDir = Path.of("plugins", "update");
+            Files.createDirectories(updateDir);
+            Path partFile = updateDir.resolve("IsekaiJinro.jar.part");
+            Path finalFile = updateDir.resolve("IsekaiJinro.jar");
+
+            HttpClient client = HttpClient.newBuilder()
+                    .followRedirects(HttpClient.Redirect.NORMAL)
+                    .connectTimeout(Duration.ofSeconds(10))
+                    .build();
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(LATEST_RELEASE_JAR_URL))
+                    .timeout(Duration.ofSeconds(30))
+                    .header("User-Agent", "IsekaiJinro-HotUpdater")
+                    .GET()
+                    .build();
+
+            client.sendAsync(req, HttpResponse.BodyHandlers.ofFile(partFile))
+                    .whenComplete((resp, err) -> {
+                        try {
+                            if (err != null || resp == null || resp.statusCode() != 200 || Files.size(partFile) < 100_000L) {
+                                Files.deleteIfExists(partFile);
+                                updateDownloading = false;
+                                Bukkit.getScheduler().runTask(this, () -> {
+                                    if (initiator != null && initiator.isOnline()) {
+                                        String msg = err != null ? err.getMessage() : ("HTTP " + (resp != null ? resp.statusCode() : "ERR"));
+                                        initiator.sendMessage(Component.text("❌ 最新版のダウンロードに失敗しました: " + msg, NamedTextColor.RED));
+                                    }
+                                });
+                                return;
+                            }
+                            Files.move(partFile, finalFile, StandardCopyOption.REPLACE_EXISTING);
+                            lastHandledUpdateMtime = finalFile.toFile().lastModified();
+                            updateDownloading = false;
+                            Bukkit.getScheduler().runTask(this, () -> triggerHotReload("GitHub最新版アップデート"));
+                        } catch (Exception ex) {
+                            updateDownloading = false;
+                            Bukkit.getScheduler().runTask(this, () -> {
+                                if (initiator != null && initiator.isOnline()) {
+                                    initiator.sendMessage(Component.text("❌ 更新ファイル配置中にエラーが発生しました: " + ex.getMessage(), NamedTextColor.RED));
+                                }
+                            });
+                        }
+                    });
+        } catch (Exception e) {
+            updateDownloading = false;
+            if (initiator != null) {
+                initiator.sendMessage(Component.text("❌ アップデート開始エラー: " + e.getMessage(), NamedTextColor.RED));
+            }
+        }
+    }
+
+    public void triggerHotReload(String reason) {
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            p.sendMessage(Component.text("🔄 [" + reason + "] サーバー再起動なしでプラグインを更新しています...", NamedTextColor.YELLOW));
+        }
+        getLogger().info("[" + reason + "] Executing zero-restart plugin hot-reload...");
+        Bukkit.reload();
     }
 
     public void runSetupWorld(Player player) {
