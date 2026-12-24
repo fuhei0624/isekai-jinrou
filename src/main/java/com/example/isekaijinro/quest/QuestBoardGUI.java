@@ -309,8 +309,11 @@ public class QuestBoardGUI implements Listener {
         List<Component> lore = new ArrayList<>();
         lore.add(Component.text("ランク: " + q.rank + "級  |  種別: " + q.type.getDisplayName(), NamedTextColor.YELLOW));
         lore.add(Component.text("舞台: " + q.arenaType.getDisplayName() + "  |  定員: " + currentCount + " / " + q.maxPlayers + "人", NamedTextColor.AQUA));
-        int estPct = gameManager.estimateGaugePercent(q.gaugeReward, 1);
-        lore.add(Component.text("報酬: " + q.rewardEmeralds + "E / " + q.rewardPoints + "pt / ゲージ約+" + estPct + "% (同行でUP)", NamedTextColor.GREEN));
+        double estPct = gameManager.estimateGaugePercentExact(q.rewardPoints, 1);
+        String estStr = estPct >= 10.0
+                ? ("+" + Math.round(estPct) + "%")
+                : String.format(java.util.Locale.ROOT, "+%.1f%%", estPct);
+        lore.add(Component.text("報酬: " + q.rewardEmeralds + "E / " + q.rewardPoints + "pt / ゲージ約" + estStr + "/人", NamedTextColor.GREEN));
         lore.add(Component.text(getGimmickHint(q.type), NamedTextColor.GRAY));
         if (runningHere != null && !runningHere.getParticipants().isEmpty()) {
             List<String> names = new ArrayList<>();
@@ -436,9 +439,13 @@ public class QuestBoardGUI implements Listener {
             return;
         }
         if (data.getContributionPoints() >= data.getTargetPoints()) {
+            String prevBoardRank = gameManager.getDailyRank();
             data.promoteRank();
             if (plugin.getInvestigationLedger() != null) {
                 plugin.getInvestigationLedger().recordRankPromote(player.getUniqueId(), data.getRank());
+            }
+            if (!prevBoardRank.equals(gameManager.getDailyRank())) {
+                refreshBoardQuests(gameManager.getDailyRank(), gameManager.getCurrentState() == GameState.NIGHT);
             }
             player.sendMessage(Component.text("🎉 冒険者ランクが【" + data.getRank() + "級】に昇格しました！", NamedTextColor.GOLD));
             player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);

@@ -42,9 +42,11 @@ public class GameManager {
     private long gameStartMillis = 0L;
     private static final long START_PROTECTION_MS = 45_000L;
 
-    // ギルド討伐ゲージ（100%で魔王レイド発動）
+    // ギルド討伐ゲージ（内部精度 10000 = 100.00%、生存者が平均A級到達する貢献度総量に連動）
+    public static final int GAUGE_INTERNAL_TARGET = 10_000;
+    private static final double TARGET_RANK_A_POINTS_PER_PLAYER = 1350.0;
     private int guildGauge = 0;
-    private int guildGaugeTarget = 100;
+    private int guildGaugeTarget = GAUGE_INTERNAL_TARGET;
     private int initialNonDemonCount = 1;
     private BossBar guildGaugeBar;
 
@@ -108,7 +110,7 @@ public class GameManager {
         }
         this.initialNonDemonCount = Math.max(1, nonDemon);
         this.guildGauge = 0;
-        this.guildGaugeTarget = 35 + count * 25;
+        this.guildGaugeTarget = GAUGE_INTERNAL_TARGET;
         this.gameStartMillis = System.currentTimeMillis();
         this.currentDay = 1;
         this.currentState = GameState.DAY;
@@ -222,11 +224,15 @@ public class GameManager {
         if (currentState != GameState.DAY && currentState != GameState.NIGHT) return;
         if (amount <= 0) return;
 
-        int prevPct = getGuildGaugePercent();
+        double prevExact = (guildGauge * 100.0) / Math.max(1, guildGaugeTarget);
         guildGauge = Math.min(guildGaugeTarget, guildGauge + amount);
-        double ratio = Math.max(0.0, Math.min(1.0, (double) guildGauge / guildGaugeTarget));
-        int pct = (int) Math.round(ratio * 100.0);
-        int deltaPct = Math.max(1, pct - prevPct);
+        double ratio = Math.max(0.0, Math.min(1.0, (double) guildGauge / Math.max(1, guildGaugeTarget)));
+        double nowExact = ratio * 100.0;
+        int pct = (int) Math.min(100L, Math.round(nowExact));
+        double deltaExact = Math.max(0.1, nowExact - prevExact);
+        String deltaStr = deltaExact >= 10.0
+                ? String.valueOf(Math.round(deltaExact))
+                : String.format(java.util.Locale.ROOT, "%.1f", deltaExact);
 
         if (guildGaugeBar != null) {
             guildGaugeBar.setProgress(ratio);
@@ -238,7 +244,7 @@ public class GameManager {
         }
 
         for (Player p : Bukkit.getOnlinePlayers()) {
-            p.sendMessage(Component.text("📈 [" + reason + "] ギルド討伐ゲージ +" + deltaPct + "%（現在 " + pct + "%）", NamedTextColor.AQUA));
+            p.sendMessage(Component.text("📈 [" + reason + "] ギルド討伐ゲージ +" + deltaStr + "%（現在 " + pct + "%）", NamedTextColor.AQUA));
         }
 
         if (guildGauge >= guildGaugeTarget) {
@@ -249,25 +255,48 @@ public class GameManager {
         }
     }
 
-    public int computeScaledQuestGauge(int baseGauge, int partySurvivors) {
-        double partyScaled = baseGauge * (1.0 + 0.55 * Math.max(0, partySurvivors - 1));
+    /**
+     * 生存中のクエスト稼働換算人数を算出する。
+     * 非魔族は 1.0人分、魔族は偽装クエスト分として 0.55人分で計算（ソロテスト等の魔族のみ生存時は最低1.0人分）。
+     */
+    public double computeEffectiveAliveQuestPlayers() {
         if (currentState == GameState.WAITING) {
-            return Math.max(1, (int) Math.round(partyScaled));
+            int eligible = Math.max(1, countEligiblePlayers());
+            int estDemons = computeEffectiveDemonCount(eligible);
+            int estNonDemons = Math.max(0, eligible - estDemons);
+            return estNonDemons > 0 ? (estNonDemons + 0.55 * estDemons) : Math.max(1.0, eligible);
         }
         int aliveNonDemon = 0;
+        int aliveDemon = 0;
         for (PlayerData d : playerManager.getParticipatingPlayers()) {
-            if (d.isAlive() && d.getRole() != Role.DEMON) aliveNonDemon++;
+            if (!d.isAlive()) continue;
+            if (d.getRole() == Role.DEMON) aliveDemon++;
+            else aliveNonDemon++;
         }
-        double aliveRatio = Math.max(0.40, Math.min(1.0, (double) aliveNonDemon / Math.max(1, initialNonDemonCount)));
-        return Math.max(1, (int) Math.round(partyScaled / aliveRatio));
+        if (aliveNonDemon > 0) {
+            return aliveNonDemon + 0.55 * aliveDemon;
+        }
+        return Math.max(1.0, aliveDemon);
     }
 
-    public int estimateGaugePercent(int baseGauge, int partySize) {
-        int scaled = computeScaledQuestGauge(baseGauge, partySize);
-        int target = (currentState == GameState.WAITING)
-                ? (35 + Math.max(1, countEligiblePlayers()) * 25)
-                : Math.max(1, guildGaugeTarget);
-        return Math.max(1, (int) Math.round(scaled * 100.0 / target));
+    /**
+     * クエスト1人あたり獲得貢献度(pt) × 生還人数 に基づき、
+     * 生存メンバー全員がA級(累計1,160pt＋余裕分=1,350pt/人)に到達する頃に100%になるよう内部ゲージ増加量を算出する。
+     */
+    public int computeScaledQuestGauge(int rewardPointsPerPlayer, int partySurvivors) {
+        double totalPointsEarned = Math.max(1, rewardPointsPerPlayer) * Math.max(1, partySurvivors);
+        double effectivePlayers = Math.max(1.0, computeEffectiveAliveQuestPlayers());
+        double totalTargetPoints = effectivePlayers * TARGET_RANK_A_POINTS_PER_PLAYER;
+        return Math.max(1, (int) Math.round((totalPointsEarned / totalTargetPoints) * GAUGE_INTERNAL_TARGET));
+    }
+
+    public double estimateGaugePercentExact(int rewardPointsPerPlayer, int partySize) {
+        int scaled = computeScaledQuestGauge(rewardPointsPerPlayer, partySize);
+        return (scaled * 100.0) / GAUGE_INTERNAL_TARGET;
+    }
+
+    public int estimateGaugePercent(int rewardPointsPerPlayer, int partySize) {
+        return Math.max(1, (int) Math.round(estimateGaugePercentExact(rewardPointsPerPlayer, partySize)));
     }
 
     public int getGuildGaugePercent() {
@@ -422,7 +451,25 @@ public class GameManager {
     public void advanceDay() { currentDay++; }
 
     public String getDailyRank() {
-        return switch (currentDay) {
+        int rankVal = switch (currentDay) {
+            case 1 -> 1;
+            case 2 -> 2;
+            case 3 -> 3;
+            case 4 -> 4;
+            default -> 5;
+        };
+        for (PlayerData d : playerManager.getParticipatingPlayers()) {
+            if (!d.isAlive()) continue;
+            int pVal = switch (d.getRank()) {
+                case "D" -> 2;
+                case "C" -> 3;
+                case "B" -> 4;
+                case "A" -> 5;
+                default -> 1;
+            };
+            rankVal = Math.max(rankVal, pVal);
+        }
+        return switch (rankVal) {
             case 1 -> "E";
             case 2 -> "D";
             case 3 -> "C";

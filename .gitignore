@@ -25,3 +25,6 @@ build.log
 trailer/node_modules/
 trailer/out/
 trailer/public/audio/*.wav
+
+# Local test server
+local-server/

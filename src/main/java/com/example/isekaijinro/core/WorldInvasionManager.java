@@ -195,7 +195,8 @@ public class WorldInvasionManager implements Listener {
             }
             cleanup();
             returnParticipantsToLobby(survivors, 50L);
-            gameManager.addGuildGauge(20, "盗賊団撃退");
+            int invasionGauge = gameManager.computeScaledQuestGauge(120, Math.max(1, survivors.size()));
+            gameManager.addGuildGauge(invasionGauge, "盗賊団撃退");
         }
     }
 

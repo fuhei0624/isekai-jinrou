@@ -566,7 +566,7 @@ public class QuestManager implements Listener {
         }
 
         if (quest.getGaugeReward() > 0) {
-            int scaledGauge = gameManager.computeScaledQuestGauge(quest.getGaugeReward(), Math.max(1, survivors.size()));
+            int scaledGauge = gameManager.computeScaledQuestGauge(quest.getRewardPoints(), Math.max(1, survivors.size()));
             gameManager.addGuildGauge(scaledGauge, quest.getQuestName());
         }
     }
